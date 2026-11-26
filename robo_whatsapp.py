@@ -62,6 +62,12 @@ VARIAVEIS_WHATSAPP = ("WHATSAPP_API_URL", "WHATSAPP_API_KEY", "WHATSAPP_INSTANCI
 VENDAS_MINIMAS = 100
 NOTA_MINIMA = 4.5      # estrelas (so vale quando a Shopee informa)
 DESCONTO_MINIMO = 30   # % (o mesmo do Mercado Livre e da Amazon)
+
+# PARADA DE EMERGENCIA (25/11/2026): o grupo do WhatsApp foi suspenso e a
+# Keiti pediu para parar o robo. Com True, nada e' enviado (nem pelo
+# agendamento do Railway/GitHub nem pelo "Enviar agora" da pagina).
+# Para voltar: trocar para False, fazer commit e push.
+ROBO_PARADO = True
 PRECO_MAXIMO = 100     # R$ (o grupo compra mais coisa barata)
 PRECO_MINIMO = 5       # R$ (abaixo disso costuma ser so a variacao mais barata do anuncio)
 # Se o GitHub atrasar, o lote ainda sai ate esse tanto de horas depois do horario.
@@ -766,6 +772,9 @@ def _depois_de_enviar(msg: dict) -> None:
 def enviar_lote(origem: str = "automatico", quantidade: int = 0,
                 primeira_do_dia: bool = False, tema: bool = False) -> int:
     """Monta e envia um lote. Devolve quantas mensagens foram enviadas."""
+    if ROBO_PARADO:
+        print("Robo PARADO (ROBO_PARADO = True em robo_whatsapp.py). Nada enviado.")
+        return 0
     faltando = whatsapp_configurado()
     if faltando:
         raise RuntimeError("WhatsApp ainda nao configurado (falta: " + ", ".join(faltando) + ").")
@@ -838,6 +847,9 @@ def _primeira_do_dia(agora) -> bool:
 def rodar_agendado() -> None:
     """Chamado a cada 10 minutos pelo Railway: se for hora de uma rodada,
     manda ela inteira, uma vez so."""
+    if ROBO_PARADO:
+        print("Robo PARADO (ROBO_PARADO = True em robo_whatsapp.py). Nada enviado.")
+        return
     config = dados.ler_config()
     agora = dados.agora_brasil()
     if not config.get("ativo"):

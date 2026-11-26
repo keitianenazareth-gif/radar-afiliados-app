@@ -25,6 +25,12 @@ Teste do ScanHub até 12/11: testar um cupom no carrinho do ML; perguntar ao sup
 da Shopee; antes de conectar o WhatsApp, ver se o número pessoal é o mesmo do robô (o próprio
 ScanHub recomenda número de WhatsApp Business dedicado). Não cadastrar a chave da Shopee por ora.
 
+## ⚠️ ROBÔ DO WHATSAPP PARADO (25/11/2026)
+O grupo de promoções foi suspenso pelo WhatsApp. A Keiti pediu para parar o robô:
+`ROBO_PARADO = True` em `robo_whatsapp.py` (bloqueia o Railway, o GitHub e o "Enviar agora").
+O agendamento do GitHub também foi desativado. Antes de religar: pedir revisão do grupo,
+conferir se o chip está ok e reduzir o volume (eram 20 ofertas de hora em hora).
+
 ## Situação atual
 - Robô parado em 11 e 12/11 (rodadas não saíam): provável rodada longa demais depois da
   mudança de 09/11 (5 tentativas por busca da Shopee); o Railway pula as execuções enquanto
