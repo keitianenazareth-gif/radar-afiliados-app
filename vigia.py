@@ -88,7 +88,11 @@ def conferir_whatsapp(agora: datetime, problemas: list, linhas: list) -> None:
                 if grupo and grupo not in ids:
                     problemas.append(f"O chip nao esta mais no grupo escolhido ({config.get('grupo_nome') or grupo}).")
             except RuntimeError as erro:
-                linhas.append(f"WhatsApp: nao consegui listar os grupos ({erro}).")
+                if "Connection Closed" in str(erro):
+                    problemas.append("A Evolution diz que o chip esta conectado, mas a conexao com o "
+                                     "WhatsApp esta FECHADA. Precisa reconectar (ler o QR code de novo).")
+                else:
+                    linhas.append(f"WhatsApp: nao consegui listar os grupos ({erro}).")
         else:
             problemas.append(f"Chip do WhatsApp DESCONECTADO (estado: {str(estado)[:150]}). "
                              "Precisa reconectar na Evolution API (ler o QR code de novo).")
