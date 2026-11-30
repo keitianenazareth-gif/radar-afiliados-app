@@ -1,0 +1,43 @@
+name: Vigia dos robos
+
+# O "gerente" da equipe: confere o robo do WhatsApp (chip, grupo, rodadas) e o
+# robo do Instagram (chave da Meta, Railway rodando). So le, nao envia nada.
+# Se achar problema, a execucao fica VERMELHA e o GitHub manda e-mail.
+# O resumo aparece na pagina da execucao (Actions -> Vigia dos robos).
+# O agendamento do GitHub pode atrasar algumas horas; para conferir na hora:
+# Actions -> Vigia dos robos -> Run workflow.
+on:
+  schedule:
+    - cron: "0 11 * * *"   # 8h de Brasilia
+    - cron: "0 21 * * *"   # 18h de Brasilia
+  workflow_dispatch:
+
+concurrency:
+  group: vigia
+  cancel-in-progress: true
+
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Baixar o codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: pip install requests tzdata pillow
+
+      - name: Conferir os robos
+        env:
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          WHATSAPP_API_URL: ${{ secrets.WHATSAPP_API_URL }}
+          WHATSAPP_API_KEY: ${{ secrets.WHATSAPP_API_KEY }}
+          WHATSAPP_INSTANCIA: ${{ secrets.WHATSAPP_INSTANCIA }}
+          WHATSAPP_GRUPO_ID: ${{ secrets.WHATSAPP_GRUPO_ID }}
+        run: python vigia.py
