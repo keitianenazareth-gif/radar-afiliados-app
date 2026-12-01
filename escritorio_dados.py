@@ -11,6 +11,7 @@ Cada decisao pode trazer um "desfazer": o que gravar de volta para voltar ao
 que era antes. Tipos de desfazer conhecidos:
     {"tipo": "config_whatsapp", "campos": {...}}   -> volta campos da pagina /whatsapp
     {"tipo": "config_instagram", "campos": {...}}  -> volta campos da pagina /instagram-robo
+    {"tipo": "curadoria_dia", "data": "AAAA-MM-DD"} -> desliga as buscas da Curadora naquele dia
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ AGENTES = {
     "garimpeiro": "Garimpeiro",
     "atendente": "Atendente",
     "criador": "Criador",
-    "espelhador": "Espelhador",
+    "curadora": "Curadora",
     "convites": "Convites",
 }
 
@@ -67,6 +68,14 @@ def desfazer(item_id: str) -> dict:
     tipo = volta.get("tipo")
     if tipo == "config_whatsapp":
         dados.salvar_config(volta.get("campos") or {})
+    elif tipo == "curadoria_dia":
+        # Volta para as categorias fixas da pagina /whatsapp so naquele dia.
+        import curadoria
+
+        escolha = dados._ler_json(curadoria.CHAVE_DIA, {})
+        if escolha.get("data") == volta.get("data"):
+            escolha["desligada"] = True
+            dados._gravar_json(curadoria.CHAVE_DIA, escolha)
     elif tipo == "config_instagram":
         import robo_instagram
 

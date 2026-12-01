@@ -218,7 +218,14 @@ def escolher_ofertas_shopee(quantidade: int, ja_usados: set, config: dict,
     if quantidade <= 0:
         return []
     bloqueadas = config.get("palavras_bloqueadas") or []
-    categorias = categorias or _categorias_da_vez(config.get("categorias") or [""])
+    import curadoria
+
+    # A Curadora escolhe 3 buscas em alta (vendas do Clube, datas, ML) + 2 da lista fixa.
+    categorias = categorias or curadoria.categorias_da_rodada(config.get("categorias") or [""])
+    try:
+        em_alta = set(curadoria.escolha_do_dia().get("termos") or [])
+    except Exception:
+        em_alta = set()
     print("Categorias desta rodada: " + ", ".join(c or "vitrine geral" for c in categorias))
 
     buscas = {2: [], 5: [], 4: []}
@@ -233,8 +240,11 @@ def escolher_ofertas_shopee(quantidade: int, ja_usados: set, config: dict,
         tentativas = TENTATIVAS_BUSCA if termo else 2
         for tentativa in range(1, tentativas + 1):
             try:
-                buscas[sort_type].append(
-                    _buscar_lista(sort_type, termo, random.choice(PAGINAS)))
+                lista = _buscar_lista(sort_type, termo, random.choice(PAGINAS))
+                if termo in em_alta:
+                    for p in lista:
+                        p["_em_alta"] = True
+                buscas[sort_type].append(lista)
                 break
             except RuntimeError as erro:
                 sem_tempo = bool(_prazo_buscas) and time.time() >= _prazo_buscas
@@ -244,21 +254,17 @@ def escolher_ofertas_shopee(quantidade: int, ja_usados: set, config: dict,
                 else:
                     time.sleep(1.5 * tentativa)
 
-    vendidos = [p for p in _juntar(buscas[2]) if _passa_no_filtro(p, bloqueadas)]
-    comissao = [p for p in _juntar(buscas[5]) if _passa_no_filtro(p, bloqueadas)]
-    baratos = [p for p in _juntar(buscas[4]) if _passa_no_filtro(p, bloqueadas)]
-    descontos = _juntar([vendidos, comissao, baratos])
-
-    vendidos.sort(key=lambda p: numero(p.get("sales")), reverse=True)
-    comissao.sort(key=lambda p: numero(p.get("commission")), reverse=True)
-    descontos.sort(key=lambda p: numero(p.get("priceDiscountRate")), reverse=True)
-    filas = [
-        ("mais vendidos", vendidos),
-        ("maior comissão", comissao),
-        ("maiores descontos", descontos),
-    ]
-    inicio = _proxima_lista([nome for nome, _ in filas])
-    filas = filas[inicio:] + filas[:inicio]
+    # A Curadora da uma nota (0 a 100) para cada oferta que passou nos filtros:
+    # so entra quem tira NOTA_MINIMA ou mais, e as melhores saem primeiro.
+    # Se faltar oferta boa, a rodada sai menor em vez de sair fraca.
+    candidatas = [p for p in _juntar(buscas[2] + buscas[5] + buscas[4]) if _passa_no_filtro(p, bloqueadas)]
+    for p in candidatas:
+        p["_nota"] = curadoria.nota_da_oferta(p, list(em_alta))
+    boas = sorted((p for p in candidatas if p["_nota"] >= curadoria.NOTA_MINIMA),
+                  key=lambda p: p["_nota"], reverse=True)
+    if len(boas) < len(candidatas):
+        print(f"  Curadora: {len(candidatas) - len(boas)} oferta(s) com nota baixa ficaram de fora.")
+    filas = [("curadoria", boas)]
 
     escolhidos, usados = [], set(ja_usados)
     nomes_usados = nomes_recentes(usados)

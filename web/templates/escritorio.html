@@ -86,7 +86,7 @@
     // Mesas: 2 fileiras de 3 (cx = centro da mesa, by = altura do tampo)
     const MESAS = {
         gerente:    { cx: 42,  by: 92 },  garimpeiro: { cx: 120, by: 92 },  atendente: { cx: 198, by: 92 },
-        criador:    { cx: 42,  by: 152 }, espelhador: { cx: 120, by: 152 }, convites:  { cx: 198, by: 152 },
+        criador:    { cx: 42,  by: 152 }, curadora:   { cx: 120, by: 152 }, convites:  { cx: 198, by: 152 },
     };
     // Cada um com seu visual: cabelo, camisa, pele
     const VISUAL = {
@@ -94,7 +94,7 @@
         garimpeiro: { cabelo: "#d8a23a", camisa: "#2fae5f", pele: "#e0a878", bone: "#ff5a1f" },
         atendente:  { cabelo: "#7a2f8c", camisa: "#ff5fa2", pele: "#c98d5e", longo: true },
         criador:    { cabelo: "#1d1d1d", camisa: "#ffcc1a", pele: "#8d5a3b" },
-        espelhador: { cabelo: "#a33", camisa: "#25b0c9", pele: "#f1c7a0" },
+        curadora:   { cabelo: "#b5332e", camisa: "#25b0c9", pele: "#f1c7a0", longo: true, oculos: true },
         convites:   { cabelo: "#5a3a22", camisa: "#ff8a3d", pele: "#e0a878", longo: true },
     };
     const COR_ESTADO = { trabalhando: "#35d07f", dormindo: "#7d8a99", problema: "#ff4d4d", alerta: "#ffcc1a", vaga: "#5a4a3d" };
@@ -224,7 +224,7 @@
         desenharSala(t);
         const porId = Object.fromEntries(dados.agentes.map(a => [a.id, a]));
         // fileira de tras primeiro
-        ["gerente", "garimpeiro", "atendente", "criador", "espelhador", "convites"].forEach(id => {
+        ["gerente", "garimpeiro", "atendente", "criador", "curadora", "convites"].forEach(id => {
             const a = porId[id]; if (!a) return;
             desenharPessoa(id, MESAS[id], a.estado, t);
             desenharMesa(id, MESAS[id], a.estado, t);

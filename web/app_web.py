@@ -272,9 +272,35 @@ def _status_escritorio():
         "link": url_for("instagram_robo"), "decisoes": decisoes_hoje("atendente"),
     })
 
+    # Curadora: buscas em alta do dia + nota das ofertas
+    import curadoria
+
+    try:
+        escolha = wd._ler_json(curadoria.CHAVE_DIA, {})
+    except RuntimeError:
+        escolha = {}
+    termos = escolha.get("termos") or []
+    if escolha.get("data") != wd.agora_brasil().strftime("%Y-%m-%d"):
+        c_estado, c_fala = "dormindo", "Escolho as buscas na 1ª rodada do dia"
+    elif escolha.get("desligada"):
+        c_estado, c_fala = "dormindo", "Desfeito hoje: usando a lista fixa"
+    elif termos:
+        c_estado, c_fala = "trabalhando", "Em alta: " + ", ".join(termos[:2])
+    else:
+        c_estado, c_fala = "alerta", "Não achei nada em alta hoje"
+    fontes = escolha.get("fontes") or {}
+    agentes.append({
+        "id": "curadora", "nome": "Curadora", "cargo": "Escolhe as ofertas (e logo espelha outros grupos)",
+        "estado": c_estado, "fala": c_fala,
+        "linhas": [f"{t} ({fontes.get(t, '')})" for t in termos[:12]] + [
+            f"Só vai pro grupo oferta com nota {curadoria.NOTA_MINIMA} ou mais (de 0 a 100).",
+            "Espelhar outros grupos: próxima etapa.",
+        ],
+        "link": "", "decisoes": decisoes_hoje("curadora"),
+    })
+
     vagas = [
         ("criador", "Criador", "Posts e stories do Instagram", "Vai publicar stories e posts todo dia, sozinho."),
-        ("espelhador", "Espelhador", "Ofertas de outros grupos", "Vai repassar ofertas de outros grupos com o seu link."),
         ("convites", "Convites", "Traz gente para o grupo", "Vai convidar quem já falou com o Clube e contar quem entra."),
     ]
     for ident, nome, cargo, texto in vagas:
