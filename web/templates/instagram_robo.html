@@ -39,6 +39,42 @@
         </div>
     </div>
 
+    {% if especialista %}
+    <div class="card">
+        <div class="wa-status">
+            <div>
+                {% if especialista.ativo %}
+                <span class="selo selo-verde">👩‍🎨 ESPECIALISTA LIGADA</span>
+                {% else %}
+                <span class="selo selo-cinza">👩‍🎨 ESPECIALISTA DESLIGADA</span>
+                {% endif %}
+                <p class="linhas-info" style="margin:8px 0 0">
+                    Publica sozinha 1 story de achadinho às
+                    {% for h in especialista.horarios %}{{ h }}h{% if not loop.last %} e {% endif %}{% endfor %},
+                    com "responde QUERO" e o robô mandando o link no Direct. Tudo vai para o Diário do Escritório.
+                </p>
+                {% for hora, f in (especialista.estado.feitos or {}).items() %}
+                <p class="linhas-info" style="margin:4px 0 0">
+                    {{ hora }}h:
+                    {% if f.media_id %}publicado às {{ f.quando }} · {{ f.nome }}
+                    {% if f.arte %}· <a class="link-pequeno" href="{{ f.arte }}" target="_blank">ver arte</a>{% endif %}
+                    {% else %}pulado ({{ f.pulado }}){% endif %}
+                </p>
+                {% endfor %}
+                {% if especialista.estado.ultimo_erro %}
+                <p class="linhas-info" style="margin:4px 0 0">⚠️ {{ especialista.estado.ultimo_erro }}</p>
+                {% endif %}
+            </div>
+            <form action="{{ url_for('instagram_especialista_ligar') }}" method="post" class="inline">
+                <input type="hidden" name="ativo" value="{{ '0' if especialista.ativo else '1' }}">
+                <button type="submit" class="botao {{ 'botao-secundario' if especialista.ativo else 'botao-verde' }}">
+                    {{ 'DESLIGAR' if especialista.ativo else 'LIGAR' }}
+                </button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
     {% if erro_dados %}
     <div class="card card-erro">
         <strong>⚠️ Não consegui carregar os dados do robô</strong>

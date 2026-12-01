@@ -29,7 +29,7 @@ AGENTES = {
     "gerente": "Gerente",
     "garimpeiro": "Garimpeiro",
     "atendente": "Atendente",
-    "criador": "Criador",
+    "criador": "Especialista",
     "curadora": "Curadora",
     "convites": "Convites",
 }
@@ -80,6 +80,11 @@ def desfazer(item_id: str) -> dict:
         import robo_instagram
 
         robo_instagram.salvar_config(volta.get("campos") or {})
+    elif tipo == "especialista_pausar":
+        # O story ja publicado some sozinho em 24h; aqui a Especialista para de publicar.
+        import especialista_ig
+
+        especialista_ig.salvar_config({"ativo": False})
     else:
         raise ValueError("Essa decisao nao tem como ser desfeita automaticamente.")
     item["desfeito"] = dados.agora_brasil().strftime("%d/%m %H:%M")

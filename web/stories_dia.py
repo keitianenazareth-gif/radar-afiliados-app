@@ -78,11 +78,12 @@ def _baixar_foto(url: str) -> Image.Image:
     return Image.open(io.BytesIO(resp.content)).convert("RGB")
 
 
-def escolher_ofertas(quantidade: int = QUANTIDADE, evitar: set | None = None) -> list:
-    """Ofertas boas da Shopee com foto de ambiente, uma de cada tipo."""
+def escolher_ofertas(quantidade: int = QUANTIDADE, evitar: set | None = None, termos: list | None = None) -> list:
+    """Ofertas boas da Shopee com foto de ambiente, uma de cada tipo.
+    termos: buscas a tentar primeiro (ex.: as da Curadora); depois as fixas."""
     evitar = set(evitar or ())
     bloqueadas = dados.ler_config().get("palavras_bloqueadas") or []
-    termos = random.sample(TERMOS, len(TERMOS))
+    termos = list(termos or []) + random.sample(TERMOS, len(TERMOS))
     candidatos, vistos = [], set()
     for termo in termos[:6]:
         for ordem in (2, 5):
@@ -157,7 +158,7 @@ def _mil(vendas: float) -> str:
 
 
 def montar_arte(foto: Image.Image, nome: str, preco: float, desconto: float,
-                nota: float, vendas: float, data: str) -> Image.Image:
+                nota: float, vendas: float, data: str, chamada: str = "link aqui") -> Image.Image:
     """Arte 1080x1920 no estilo aprovado (versao 3)."""
     quadrada = foto.resize((W, W), Image.LANCZOS)
     t = quadrada.resize((W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(45))
@@ -185,7 +186,7 @@ def montar_arte(foto: Image.Image, nome: str, preco: float, desconto: float,
     _texto(t, (W // 2, 1590), linha, _fonte(TEXTO, 36))
     d = ImageDraw.Draw(t)
     d.rounded_rectangle((170, 1650, 910, 1780), 65, outline=BRANCO, width=5)
-    d.text((W // 2, 1715), "link aqui", font=_fonte(FORTE, 38), fill=BRANCO, anchor="mm")
+    d.text((W // 2, 1715), chamada, font=_fonte(FORTE, 38), fill=BRANCO, anchor="mm")
     _texto(t, (W // 2, 1832), f"preço visto em {data} na Shopee, pode mudar · link de afiliada",
            _fonte(TEXTO, 25), sombra=3)
     _texto(t, (W // 2, 1880), "@clube.doquero", _fonte(FORTE, 30), sombra=3)

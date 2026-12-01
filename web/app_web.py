@@ -318,8 +318,38 @@ def _status_escritorio():
         "link": "", "decisoes": decisoes_hoje("curadora"),
     })
 
+    # Especialista do Instagram (mesa "criador"): stories automaticos
+    import especialista_ig as esp_ig
+
+    try:
+        e_config, e_estado = esp_ig.ler_config(), esp_ig.ler_estado()
+    except RuntimeError:
+        e_config, e_estado = {}, {"feitos": {}}
+    feitos = e_estado.get("feitos") or {}
+    publicados = [f for f in feitos.values() if f.get("media_id")]
+    horarios = ", ".join(f"{h}h" for h in e_config.get("horarios") or [])
+    if not e_config.get("ativo"):
+        e_estado_s, e_fala = "dormindo", "Desligada (ligue em Robô do Instagram)"
+    elif any(f.get("pulado") for f in feitos.values()):
+        e_estado_s, e_fala = "alerta", "Pulei um story por segurança"
+    elif e_estado.get("ultimo_erro") and not publicados:
+        e_estado_s, e_fala = "problema", "Não consegui publicar"
+    else:
+        e_estado_s, e_fala = "trabalhando", f"{len(publicados)} story(s) hoje"
+    e_linhas = [f"Stories automáticos às {horarios or '—'} ({'ligada' if e_config.get('ativo') else 'desligada'})"]
+    for hora, f in sorted(feitos.items(), key=lambda kv: int(kv[0])):
+        e_linhas.append(f"{hora}h: " + (f"publicado às {f.get('quando')} · {f.get('nome')}" if f.get("media_id")
+                                       else f"pulado: {f.get('pulado')}"))
+    if e_estado.get("ultimo_erro"):
+        e_linhas.append(f"⚠️ Último erro: {e_estado['ultimo_erro']}")
+    e_linhas.append("Carrossel das 19h (Canva) e relatório de domingo: em montagem.")
+    agentes.append({
+        "id": "criador", "nome": "Especialista", "cargo": "Stories e posts do Instagram",
+        "estado": e_estado_s, "fala": e_fala, "linhas": e_linhas,
+        "link": url_for("instagram_robo"), "decisoes": decisoes_hoje("criador"),
+    })
+
     vagas = [
-        ("criador", "Criador", "Posts e stories do Instagram", "Vai publicar stories e posts todo dia, sozinho."),
         ("convites", "Convites", "Traz gente para o grupo", "Vai convidar quem já falou com o Clube e contar quem entra."),
     ]
     for ident, nome, cargo, texto in vagas:
@@ -1565,8 +1595,14 @@ def instagram_robo():
         conexao = instagram_token.resumo()
     except Exception:  # noqa: BLE001 - a pagina abre mesmo sem o cofrinho
         conexao = {}
+    try:
+        import especialista_ig
+
+        especialista = {**especialista_ig.ler_config(), "estado": especialista_ig.ler_estado()}
+    except Exception:  # noqa: BLE001
+        especialista = {}
     return render_template("instagram_robo.html", config=config, log=log, execucao=execucao,
-                           erro_dados=erro_dados, conexao=conexao)
+                           erro_dados=erro_dados, conexao=conexao, especialista=especialista)
 
 
 @app.route("/instagram/conectar")
@@ -1602,6 +1638,17 @@ def instagram_conectado():
         return redirect(url_for("instagram_robo"))
     conta = "@" + salvo["username"] if salvo.get("username") else "a conta"
     flash(f"✅ Instagram conectado ({conta}). A chave vale 60 dias e o robô renova sozinho.")
+    return redirect(url_for("instagram_robo"))
+
+
+@app.route("/instagram-robo/especialista", methods=["POST"])
+def instagram_especialista_ligar():
+    import especialista_ig
+
+    ativo = request.form.get("ativo") == "1"
+    especialista_ig.salvar_config({"ativo": ativo})
+    flash("✅ Especialista ligada: publica stories sozinha às 10h e 15h." if ativo
+          else "⏸ Especialista desligada: não publica mais stories sozinha.")
     return redirect(url_for("instagram_robo"))
 
 

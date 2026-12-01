@@ -961,6 +961,12 @@ if __name__ == "__main__":
                 print(f"Instagram: {type(erro).__name__}")
             rodar_agendado()
             try:
+                import especialista_ig
+
+                print(f"Especialista do Instagram: {especialista_ig.rodar()}")
+            except Exception as erro:  # noqa: BLE001 - nunca derruba o robo
+                print(f"Especialista do Instagram: {type(erro).__name__}")
+            try:
                 import espelho
 
                 espelho.coletar()  # le os outros grupos para a proxima rodada
