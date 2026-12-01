@@ -35,7 +35,7 @@ CHAVE_TRAVA = "whatsapp:trava"
 # Historico da 1a versao do robo (lista simples) - lido uma vez e migrado.
 CHAVE_HISTORICO_ANTIGA = "robo_whatsapp:historico"
 
-DIAS_SEM_REPETIR = 30
+DIAS_SEM_REPETIR = 10  # era 30 ate 30/11/2026: com 30 o robo ficava sem oferta nova
 MAX_POR_TIPO_DIA = 3  # produtos do mesmo tipo no grupo por dia (nunca 2 na mesma rodada)
 TOLERANCIA_RODADA_MIN = 20
 MAX_LOG = 400  # precisa cobrir o dia todo: os tipos de hoje saem daqui

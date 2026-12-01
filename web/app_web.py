@@ -1104,7 +1104,7 @@ def whatsapp_pular(item_id):
     import whatsapp_dados as wd
 
     wd.pular_produto_shopee(item_id)
-    flash("Produto pulado: ele não será enviado nos próximos 30 dias.")
+    flash("Produto pulado: ele não será enviado nos próximos 10 dias.")
     return redirect(url_for("whatsapp") + "#previa")
 
 

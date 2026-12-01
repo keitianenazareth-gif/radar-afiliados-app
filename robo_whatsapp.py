@@ -10,7 +10,7 @@ Cada lote tem:
       pela Keiti na pagina /whatsapp), na ordem em que foram colados;
     - o resto completado com ofertas da Shopee escolhidas sozinhas:
       mais vendidos, maior comissao e maiores descontos, em categorias e
-      paginas que mudam a cada horario, sem repetir produto por 30 dias
+      paginas que mudam a cada horario, sem repetir produto por 10 dias
       (nem o mesmo produto vendido por outra loja: compara codigo, foto e
       nome) e pulando produtos com palavras proibidas.
 
@@ -72,10 +72,10 @@ PRECO_MAXIMO = 100     # R$ (o grupo compra mais coisa barata)
 PRECO_MINIMO = 5       # R$ (abaixo disso costuma ser so a variacao mais barata do anuncio)
 # Se o GitHub atrasar, o lote ainda sai ate esse tanto de horas depois do horario.
 CATEGORIAS_POR_LOTE = 5
-TENTATIVAS_BUSCA = 5   # a Shopee falha muito ao acaso ("System Error")
+TENTATIVAS_BUSCA = 6   # a Shopee falha muito ao acaso ("System Error"); cada tentativa sorteia outra pagina
 BELEZA_POR_COMPLEMENTO = 5  # categorias de beleza sorteadas quando a rodada fica curta
 PAUSA_RODADA = (10, 20)  # segundos entre as mensagens de uma rodada
-PAGINAS = [1, 1, 2, 2, 3]  # sorteia a pagina (a 1 tem mais chance)
+PAGINAS = [1, 1, 2, 2, 3, 3, 4, 5, 6, 7, 8]  # sorteia a pagina (as primeiras com mais chance); ate 30/11 era so 1 a 3
 CAMPOS_EXTRAS = "shopId productLink ratingStar"
 # Tempo maximo das buscas da Shopee numa rodada. Sem limite, com a Shopee lenta
 # (5 tentativas x 30 s em dezenas de buscas) a rodada passava de 1 hora, e o
