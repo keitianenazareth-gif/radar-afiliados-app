@@ -11,6 +11,34 @@
     <p class="aviso">{{ mensagem }}</p>
     {% endfor %}
 
+    <div class="card">
+        <div class="wa-status">
+            <div>
+                {% if conexao.conectado %}
+                <span class="selo selo-verde">🔑 CHAVE OK</span>
+                <p class="linhas-info" style="margin:8px 0 0">
+                    Conectado{% if conexao.username %} como @{{ conexao.username }}{% endif %}.
+                    {% if conexao.dias_restantes is not none %}Vale por mais {{ conexao.dias_restantes }} dias —
+                    o robô renova sozinho.{% endif %}
+                    {% if conexao.renovado_em %}Última renovação: {{ conexao.renovado_em }}.{% endif %}
+                </p>
+                {% if conexao.ultimo_erro %}
+                <p class="linhas-info" style="margin:6px 0 0">⚠️ Última tentativa de renovar falhou: {{ conexao.ultimo_erro }}</p>
+                {% endif %}
+                {% else %}
+                <span class="selo selo-cinza">🔑 CHAVE DO INSTAGRAM</span>
+                <p class="linhas-info" style="margin:8px 0 0">
+                    Clique para autorizar o robô no Instagram. A chave fica guardada e se renova sozinha.
+                </p>
+                {% endif %}
+            </div>
+            <a class="botao {{ 'botao-secundario' if conexao.conectado else 'botao-verde' }}"
+               href="{{ url_for('instagram_conectar') }}">
+                {{ 'Reconectar' if conexao.conectado else 'Conectar Instagram' }}
+            </a>
+        </div>
+    </div>
+
     {% if erro_dados %}
     <div class="card card-erro">
         <strong>⚠️ Não consegui carregar os dados do robô</strong>

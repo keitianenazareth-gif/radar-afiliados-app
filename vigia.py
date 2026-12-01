@@ -134,8 +134,8 @@ def conferir_instagram(agora: datetime, problemas: list, linhas: list) -> None:
     erro = execucao.get("erro") or execucao.get("erro_direct")
     if erro:
         if "190" in str(erro) or "expired" in str(erro).lower():
-            problemas.append("Instagram: a chave de acesso da Meta (INSTAGRAM_ACCESS_TOKEN) VENCEU. "
-                             "O robo do QUERO nao esta respondendo ninguem.")
+            problemas.append("Instagram: a chave de acesso VENCEU. O robo do QUERO nao esta respondendo "
+                             "ninguem. Abra /instagram-robo e clique em \"Conectar Instagram\".")
         else:
             problemas.append(f"Instagram: erro no robo do QUERO: {str(erro)[:200]}")
     else:

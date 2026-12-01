@@ -1559,8 +1559,50 @@ def instagram_robo():
         config, log, execucao = ri.ler_config(), ri.ler_log(), ri.ler_execucao()
     except RuntimeError as erro:
         erro_dados = str(erro)
+    try:
+        from web import instagram_token
+
+        conexao = instagram_token.resumo()
+    except Exception:  # noqa: BLE001 - a pagina abre mesmo sem o cofrinho
+        conexao = {}
     return render_template("instagram_robo.html", config=config, log=log, execucao=execucao,
-                           erro_dados=erro_dados)
+                           erro_dados=erro_dados, conexao=conexao)
+
+
+@app.route("/instagram/conectar")
+def instagram_conectar():
+    """Leva para o Instagram autorizar o app (o botao "Conectar Instagram")."""
+    from flask import session
+
+    from web import instagram_token
+
+    estado = uuid.uuid4().hex
+    session["ig_estado"] = estado
+    return redirect(instagram_token.url_de_autorizacao(estado))
+
+
+@app.route("/instagram/conectado")
+def instagram_conectado():
+    """O Instagram volta para ca com o code; troca pela chave de 60 dias e guarda."""
+    from flask import session
+
+    from web import instagram_token
+
+    if request.args.get("error"):
+        flash("O Instagram não autorizou: " + (request.args.get("error_description") or request.args["error"]))
+        return redirect(url_for("instagram_robo"))
+    estado = session.pop("ig_estado", None)
+    if not estado or not hmac.compare_digest(estado, request.args.get("state") or ""):
+        flash("A conexão expirou. Clique de novo em \"Conectar Instagram\".")
+        return redirect(url_for("instagram_robo"))
+    try:
+        salvo = instagram_token.conectar_com_codigo(request.args.get("code") or "")
+    except Exception as erro:  # noqa: BLE001
+        flash(f"Não consegui conectar o Instagram: {erro}")
+        return redirect(url_for("instagram_robo"))
+    conta = "@" + salvo["username"] if salvo.get("username") else "a conta"
+    flash(f"✅ Instagram conectado ({conta}). A chave vale 60 dias e o robô renova sozinho.")
+    return redirect(url_for("instagram_robo"))
 
 
 @app.route("/instagram-robo/ligar", methods=["POST"])

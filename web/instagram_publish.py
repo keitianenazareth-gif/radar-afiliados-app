@@ -34,6 +34,20 @@ import requests
 INSTAGRAM_USER_ID = os.environ.get("INSTAGRAM_USER_ID", "").strip()
 INSTAGRAM_ACCESS_TOKEN = os.environ.get("INSTAGRAM_ACCESS_TOKEN", "").strip()
 
+
+def _token_do_cofrinho() -> str:
+    """Chave guardada pelo botao "Conectar Instagram" (renovada sozinha).
+    Se existir, vale mais que a do ambiente. Ver web/instagram_token.py."""
+    try:
+        import whatsapp_dados as wd
+
+        return str((wd._ler_json("instagram:token", {}) or {}).get("token") or "").strip()
+    except Exception:  # noqa: BLE001 - sem Upstash, usa a do ambiente
+        return ""
+
+
+INSTAGRAM_ACCESS_TOKEN = _token_do_cofrinho() or INSTAGRAM_ACCESS_TOKEN
+
 API_VERSION = "v22.0"
 MAX_ITENS_CARROSSEL = 10
 # Token do "login pelo Instagram" (comeca com IG) so funciona neste endereco;

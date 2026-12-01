@@ -948,6 +948,12 @@ if __name__ == "__main__":
         else:
             _ligar_limite_execucao()
             try:
+                from web import instagram_token
+
+                print(f"Chave do Instagram: {instagram_token.renovar_se_preciso()}")
+            except Exception as erro:  # noqa: BLE001 - nunca derruba o robo
+                print(f"Chave do Instagram: {type(erro).__name__}")
+            try:
                 import robo_instagram
 
                 robo_instagram.rodar()
