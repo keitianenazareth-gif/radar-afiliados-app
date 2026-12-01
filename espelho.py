@@ -18,6 +18,7 @@ Nada sai com o link de outra pessoa.
 Upstash:
     espelho:grupos       {"quando", "grupos": [{"id", "nome"}]}  (renova a cada 6h)
     espelho:ultimo       {grupo_id: timestamp da ultima mensagem lida}
+    espelho:ultimo_leitura {grupo_id: quando o grupo foi lido} (o mais antigo vai primeiro)
     espelho:candidatas   [{"quando", "grupo", "produto": {...}}]   (vale 24h)
     espelho:converter    [{"quando", "loja", "link", "texto", "grupo"}] (vale 48h)
     espelho:resumo       numeros do dia para o Escritorio
@@ -177,6 +178,10 @@ def coletar() -> dict:
         resumo["erros"].append(f"nao consegui listar os grupos: {erro}")
         return resumo
     ultimo = dados._ler_json(CHAVE_ULTIMO, {})
+    # Quem foi lido ha mais tempo vai primeiro: assim o limite de links por vez
+    # nao deixa os ultimos grupos da lista sempre de fora.
+    lidos = dados._ler_json(CHAVE_ULTIMO + "_leitura", {})
+    grupos.sort(key=lambda g: float(lidos.get(g["id"]) or 0))
     config = dados.ler_config()
     bloqueadas = config.get("palavras_bloqueadas") or []
     try:
@@ -195,7 +200,8 @@ def coletar() -> dict:
             resumo["erros"].append(f"{grupo.get('nome')}: {erro}")
             continue
         resumo["grupos"] += 1
-        limite = max(float(ultimo.get(grupo["id"]) or 0), time.time() - IDADE_MAXIMA_MSG_S)
+        lidos[grupo["id"]] = time.time()
+        limite =max(float(ultimo.get(grupo["id"]) or 0), time.time() - IDADE_MAXIMA_MSG_S)
         mais_nova = float(ultimo.get(grupo["id"]) or 0)
         for registro in registros:
             quando = float(registro.get("messageTimestamp") or 0)
@@ -234,6 +240,7 @@ def coletar() -> dict:
             ultimo[grupo["id"]] = mais_nova
 
     dados._gravar_json(CHAVE_ULTIMO, ultimo)
+    dados._gravar_json(CHAVE_ULTIMO + "_leitura", lidos)
     if candidatas:
         _guardar_lista(CHAVE_CANDIDATAS, candidatas, VALIDADE_CANDIDATA_S, "item")
     if converter:
