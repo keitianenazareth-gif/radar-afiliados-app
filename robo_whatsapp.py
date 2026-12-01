@@ -257,7 +257,17 @@ def escolher_ofertas_shopee(quantidade: int, ja_usados: set, config: dict,
     # A Curadora da uma nota (0 a 100) para cada oferta que passou nos filtros:
     # so entra quem tira NOTA_MINIMA ou mais, e as melhores saem primeiro.
     # Se faltar oferta boa, a rodada sai menor em vez de sair fraca.
-    candidatas = [p for p in _juntar(buscas[2] + buscas[5] + buscas[4]) if _passa_no_filtro(p, bloqueadas)]
+    # Ofertas boas garimpadas em outros grupos (espelho.py) entram junto, e saem
+    # com o link da Keiti (link_afiliado_shopee gera sempre o dela).
+    try:
+        import espelho
+
+        do_espelho = espelho.candidatas()
+    except Exception as erro:
+        print(f"  Espelho indisponivel ({erro}).")
+        do_espelho = []
+    candidatas = [p for p in _juntar(buscas[2] + buscas[5] + buscas[4] + [do_espelho])
+                  if _passa_no_filtro(p, bloqueadas)]
     for p in candidatas:
         p["_nota"] = curadoria.nota_da_oferta(p, list(em_alta))
     boas = sorted((p for p in candidatas if p["_nota"] >= curadoria.NOTA_MINIMA),
@@ -944,6 +954,12 @@ if __name__ == "__main__":
             except Exception as erro:  # noqa: BLE001 - o WhatsApp sai mesmo se o Instagram falhar
                 print(f"Instagram: {type(erro).__name__}")
             rodar_agendado()
+            try:
+                import espelho
+
+                espelho.coletar()  # le os outros grupos para a proxima rodada
+            except Exception as erro:  # noqa: BLE001 - o espelho nunca derruba o robo
+                print(f"Espelho: {type(erro).__name__}: {erro}")
     except TempoEsgotado as erro:
         print(f"ERRO: {erro}")
         try:

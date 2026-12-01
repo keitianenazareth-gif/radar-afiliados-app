@@ -289,12 +289,31 @@ def _status_escritorio():
     else:
         c_estado, c_fala = "alerta", "Não achei nada em alta hoje"
     fontes = escolha.get("fontes") or {}
+    import espelho
+
+    try:
+        esp = espelho.ler_resumo()
+        converter = espelho.para_converter()
+    except RuntimeError:
+        esp, converter = {}, []
+    linhas_espelho = []
+    if esp.get("data") == wd.agora_brasil().strftime("%Y-%m-%d"):
+        linhas_espelho.append(
+            f"Espelho hoje: {esp.get('mensagens', 0)} mensagens lidas em {esp.get('grupos', 0)} grupos · "
+            f"{esp.get('shopee_boas', 0)} boas da Shopee (vão com o seu link) · "
+            f"{esp.get('shopee_fracas', 0)} fracas descartadas · última leitura {esp.get('ultima', '—')}")
+        linhas_espelho += [f"⚠️ Espelho: {e}" for e in esp.get("erros") or []]
+    else:
+        linhas_espelho.append("Espelho: ainda não leu os outros grupos hoje.")
+    if converter:
+        linhas_espelho.append(f"🔗 {len(converter)} oferta(s) de outras lojas para você converter (lista abaixo):")
+        linhas_espelho += [f"{c.get('loja')} · {c.get('texto') or 'oferta'} → {c.get('link')}"
+                           for c in converter[:10]]
     agentes.append({
-        "id": "curadora", "nome": "Curadora", "cargo": "Escolhe as ofertas (e logo espelha outros grupos)",
+        "id": "curadora", "nome": "Curadora", "cargo": "Escolhe as ofertas e garimpa outros grupos",
         "estado": c_estado, "fala": c_fala,
-        "linhas": [f"{t} ({fontes.get(t, '')})" for t in termos[:12]] + [
+        "linhas": linhas_espelho + [f"Em alta: {t} ({fontes.get(t, '')})" for t in termos[:10]] + [
             f"Só vai pro grupo oferta com nota {curadoria.NOTA_MINIMA} ou mais (de 0 a 100).",
-            "Espelhar outros grupos: próxima etapa.",
         ],
         "link": "", "decisoes": decisoes_hoje("curadora"),
     })

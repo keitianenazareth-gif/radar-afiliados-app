@@ -227,4 +227,6 @@ def nota_da_oferta(p: dict, termos_em_alta: list | None = None) -> int:
     nome = set(dados._palavras(p.get("productName") or ""))
     if p.get("_em_alta") or any(set(dados._palavras(t)) <= nome for t in (termos_em_alta or []) if dados._palavras(t)):
         pontos += 15
+    if p.get("_espelho"):
+        pontos += 10  # outro grupo de ofertas tambem achou boa
     return int(round(min(pontos, 100)))
