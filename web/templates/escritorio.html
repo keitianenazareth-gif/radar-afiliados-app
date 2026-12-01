@@ -1,0 +1,330 @@
+{% extends "base.html" %}
+{% block titulo %}Escritório - Radar Afiliados{% endblock %}
+{% block conteudo %}
+<style>
+    .esc-sala { position: relative; width: 100%; border-radius: 14px; overflow: hidden;
+        border: 3px solid #3a2e25; background: #1c1612; box-shadow: 0 8px 30px rgba(0,0,0,.45); }
+    .esc-sala canvas { display: block; width: 100%; height: auto; image-rendering: pixelated;
+        image-rendering: crisp-edges; }
+    .esc-camada { position: absolute; inset: 0; }
+    .esc-agente { position: absolute; transform: translate(-50%, -50%); width: 30%; height: 27%;
+        background: none; border: 0; padding: 0; cursor: pointer; border-radius: 10px; }
+    .esc-agente:focus-visible { outline: 2px solid var(--cor-amarelo); }
+    .esc-agente.selecionado { outline: 2px dashed var(--cor-amarelo); outline-offset: -2px; }
+    .esc-nome { position: absolute; left: 50%; bottom: -2px; transform: translateX(-50%);
+        font: 700 clamp(8px, 2.3vw, 12px)/1 "Courier New", monospace; color: #fff8f0;
+        background: rgba(20,16,13,.85); padding: 3px 6px; border-radius: 4px; white-space: nowrap; }
+    .esc-balao { position: absolute; left: 50%; top: -6px; transform: translate(-50%, -100%);
+        font: 600 clamp(8px, 2.1vw, 11px)/1.2 Inter, sans-serif; color: #14100d; background: #fff8f0;
+        padding: 4px 7px; border-radius: 8px; max-width: 150%; white-space: nowrap; overflow: hidden;
+        text-overflow: ellipsis; box-shadow: 0 2px 0 #c9bcae; pointer-events: none; }
+    .esc-balao::after { content: ""; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%);
+        border: 5px solid transparent; border-bottom: 0; border-top-color: #fff8f0; }
+    .esc-balao.problema { background: #ff4d4d; color: #fff; box-shadow: 0 2px 0 #8c1f1f; animation: esc-pula 1s infinite; }
+    .esc-balao.problema::after { border-top-color: #ff4d4d; }
+    .esc-balao.alerta { background: var(--cor-amarelo); box-shadow: 0 2px 0 #9b7a00; }
+    .esc-balao.alerta::after { border-top-color: var(--cor-amarelo); }
+    .esc-balao.vaga { background: #3a2e25; color: #c9bcae; box-shadow: none; }
+    .esc-balao.vaga::after { border-top-color: #3a2e25; }
+    @keyframes esc-pula { 0%,100% { transform: translate(-50%, -100%); } 50% { transform: translate(-50%, -115%); } }
+    .esc-placar { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 6px; }
+    .esc-placar span { font-size: .82rem; color: var(--cor-secundaria); background: var(--cor-card);
+        border: 1px solid var(--cor-borda); border-radius: 999px; padding: 4px 10px; }
+    .esc-bolinha { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+    .esc-ficha { background: var(--cor-card); border: 1px solid var(--cor-borda); border-radius: 14px;
+        padding: 16px; margin-top: 14px; }
+    .esc-ficha h2 { margin: 0; font-size: 1.15rem; }
+    .esc-ficha .cargo { color: var(--cor-secundaria); font-size: .85rem; margin: 2px 0 10px; }
+    .esc-ficha ul { margin: 0; padding-left: 18px; }
+    .esc-ficha li { margin: 4px 0; font-size: .9rem; line-height: 1.35; }
+    .esc-ficha a.botao-ficha { display: inline-block; margin-top: 12px; }
+    .esc-diario { margin-top: 22px; }
+    .esc-diario h2 { font-size: 1.15rem; margin: 0 0 4px; }
+    .esc-decisao { background: var(--cor-card); border: 1px solid var(--cor-borda); border-radius: 12px;
+        padding: 12px 14px; margin-top: 10px; display: flex; gap: 12px; align-items: flex-start; }
+    .esc-decisao .texto { flex: 1; min-width: 0; }
+    .esc-decisao .quem { font-size: .78rem; color: var(--cor-secundaria); }
+    .esc-decisao .acao { font-weight: 600; margin: 2px 0; }
+    .esc-decisao .motivo { font-size: .85rem; color: var(--cor-secundaria); }
+    .esc-decisao.desfeita { opacity: .55; }
+    .esc-decisao button { background: transparent; color: var(--cor-texto); border: 1px solid var(--cor-borda);
+        border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; font-size: .82rem; }
+    .esc-decisao button:hover { border-color: var(--cor-laranja); }
+    .esc-vazio { color: var(--cor-secundaria); font-size: .9rem; background: var(--cor-card);
+        border: 1px dashed var(--cor-borda); border-radius: 12px; padding: 14px; margin-top: 10px; }
+</style>
+
+<h1>Escritório</h1>
+<p class="subtitulo">A sua equipe trabalhando · toque num funcionário para ver a ficha</p>
+
+<div class="esc-sala" id="sala">
+    <canvas id="tela" width="240" height="180" aria-label="Sala do escritório com a equipe de robôs"></canvas>
+    <div class="esc-camada" id="camada"></div>
+</div>
+
+<div class="esc-placar" id="placar"></div>
+
+<section class="esc-ficha" id="ficha" aria-live="polite"></section>
+
+<section class="esc-diario">
+    <h2>Diário do escritório</h2>
+    <p class="subtitulo">Decisões que a equipe tomou sozinha. Dá para desfazer.</p>
+    <div id="diario"></div>
+</section>
+{% endblock %}
+
+{% block script %}
+<script>
+(function () {
+    let dados = {{ dados | tojson }};
+    let selecionado = "gerente";
+    const W = 240, H = 180;
+    const tela = document.getElementById("tela");
+    const ctx = tela.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+
+    // Mesas: 2 fileiras de 3 (cx = centro da mesa, by = altura do tampo)
+    const MESAS = {
+        gerente:    { cx: 42,  by: 92 },  garimpeiro: { cx: 120, by: 92 },  atendente: { cx: 198, by: 92 },
+        criador:    { cx: 42,  by: 152 }, espelhador: { cx: 120, by: 152 }, convites:  { cx: 198, by: 152 },
+    };
+    // Cada um com seu visual: cabelo, camisa, pele
+    const VISUAL = {
+        gerente:    { cabelo: "#2b1b12", camisa: "#3d6fd8", pele: "#f1c7a0", oculos: true },
+        garimpeiro: { cabelo: "#d8a23a", camisa: "#2fae5f", pele: "#e0a878", bone: "#ff5a1f" },
+        atendente:  { cabelo: "#7a2f8c", camisa: "#ff5fa2", pele: "#c98d5e", longo: true },
+        criador:    { cabelo: "#1d1d1d", camisa: "#ffcc1a", pele: "#8d5a3b" },
+        espelhador: { cabelo: "#a33", camisa: "#25b0c9", pele: "#f1c7a0" },
+        convites:   { cabelo: "#5a3a22", camisa: "#ff8a3d", pele: "#e0a878", longo: true },
+    };
+    const COR_ESTADO = { trabalhando: "#35d07f", dormindo: "#7d8a99", problema: "#ff4d4d", alerta: "#ffcc1a", vaga: "#5a4a3d" };
+    const NOME_ESTADO = { trabalhando: "trabalhando", dormindo: "dormindo (pausado)", problema: "com problema", alerta: "pedindo atenção", vaga: "vaga aberta" };
+
+    function r(x, y, w, h, cor) { ctx.fillStyle = cor; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
+
+    function desenharSala(t) {
+        // Parede
+        r(0, 0, W, 46, "#3b2c3f");
+        for (let x = 0; x < W; x += 12) r(x, 0, 1, 46, "#35283a");
+        r(0, 44, W, 3, "#24192a");
+        // Janela com o ceu da hora de verdade
+        const hora = new Date().getHours();
+        const dia = hora >= 6 && hora < 18, tarde = hora >= 17 && hora < 19;
+        r(96, 7, 48, 28, "#5a4636");
+        r(98, 9, 44, 24, tarde ? "#f08a4b" : dia ? "#7cc7ff" : "#16204a");
+        if (dia && !tarde) { r(126, 12, 7, 7, "#ffe680"); }
+        else if (!dia) {
+            r(130, 12, 5, 5, "#f4f1d0"); r(132, 12, 3, 3, "#16204a");
+            [[104,14],[112,22],[120,11],[138,25],[108,28]].forEach(([x,y], i) => {
+                if ((Math.floor(t / 600) + i) % 3) r(x, y, 1, 1, "#ffffff");
+            });
+        }
+        r(119, 9, 2, 24, "#5a4636"); r(98, 20, 44, 2, "#5a4636");
+        // Quadro do Clube
+        r(14, 8, 56, 26, "#e9e2d0"); r(14, 8, 56, 2, "#b9ad95"); r(16, 32, 52, 2, "#8a7e68");
+        r(19, 14, 20, 3, "#ff5a1f"); r(19, 19, 30, 2, "#c9bcae"); r(19, 23, 24, 2, "#c9bcae");
+        r(52, 14, 12, 12, "#ffcc1a"); r(55, 17, 6, 6, "#ff5a1f");
+        // Relogio com a hora certa
+        const cx = 196, cy = 20;
+        r(cx - 8, cy - 8, 17, 17, "#5a4636"); r(cx - 7, cy - 7, 15, 15, "#fff8f0");
+        const agora = new Date();
+        const ang = (n, total) => (n / total) * Math.PI * 2 - Math.PI / 2;
+        [[ang(agora.getHours() % 12 + agora.getMinutes() / 60, 12), 4, "#14100d"],
+         [ang(agora.getMinutes(), 60), 6, "#ff5a1f"]].forEach(([a, len, cor]) => {
+            for (let i = 0; i <= len; i++) r(cx + Math.cos(a) * i, cy + Math.sin(a) * i, 1, 1, cor);
+        });
+        // Planta e maquina de cafe
+        r(224, 30, 10, 14, "#8a5a3a"); r(220, 18, 6, 14, "#2f9e55"); r(228, 14, 6, 18, "#37b764"); r(224, 22, 6, 10, "#2a8a4b");
+        r(76, 26, 12, 18, "#555"); r(78, 30, 8, 5, "#222"); r(80, 38, 4, 4, "#fff8f0");
+        if (Math.floor(t / 400) % 2) r(81, 34 - (t / 200 % 4), 1, 1, "#c9bcae");
+        // Chao de taco
+        for (let y = 47; y < H; y += 8) {
+            r(0, y, W, 8, (y / 8) % 2 ? "#7a5233" : "#704b2e");
+            const off = (y / 8) % 2 ? 0 : 20;
+            for (let x = off; x < W; x += 40) r(x, y, 1, 8, "#5e3f27");
+        }
+        // Tapete do centro
+        r(70, 100, 100, 30, "#8c2f2f"); r(72, 102, 96, 26, "#a83a3a");
+        for (let x = 76; x < 166; x += 8) r(x, 114, 4, 2, "#e0b04a");
+    }
+
+    function desenharPessoa(id, m, estado, t) {
+        const v = VISUAL[id], cx = m.cx, by = m.by;
+        // Cadeira (atras)
+        r(cx - 7, by - 20, 14, 18, "#2a2a33"); r(cx - 6, by - 19, 12, 16, "#3a3a46");
+        if (estado === "vaga") return;
+        const dormindo = estado === "dormindo";
+        const tremer = estado === "problema" ? (Math.floor(t / 90) % 2 ? 1 : -1) : 0;
+        const respira = Math.floor(t / 700) % 2;
+        const x = cx + tremer;
+        // Corpo
+        r(x - 6, by - 10 + (dormindo ? 2 : 0), 12, 10, v.camisa);
+        r(x - 2, by - 10 + (dormindo ? 2 : 0), 4, 2, "rgba(255,255,255,.35)");
+        // Cabeca (deitada na mesa quando dorme)
+        const hy = dormindo ? by - 9 : by - 19 - respira;
+        if (v.longo) r(x - 6, hy - 1, 12, 11, v.cabelo);
+        r(x - 4, hy, 8, 8, v.pele);
+        r(x - 5, hy - 2, 10, 4, v.cabelo); r(x - 5, hy, 2, 4, v.cabelo); r(x + 3, hy, 2, 4, v.cabelo);
+        if (v.bone) { r(x - 5, hy - 3, 10, 3, v.bone); r(x + 1, hy - 1, 6, 1, v.bone); }
+        if (dormindo) {
+            r(x - 3, hy + 4, 2, 1, "#3b2a20"); r(x + 1, hy + 4, 2, 1, "#3b2a20");
+            const z = Math.floor(t / 500) % 3;
+            const zx = cx + 8 + z * 3, zy = by - 18 - z * 5;
+            r(zx, zy, 4, 1, "#cfd8e3"); r(zx + 2, zy + 1, 1, 1, "#cfd8e3"); r(zx + 1, zy + 2, 1, 1, "#cfd8e3"); r(zx, zy + 3, 4, 1, "#cfd8e3");
+        } else {
+            const pisca = Math.floor(t / 150) % 23 === 0;
+            const ol = estado === "problema" ? "#14100d" : "#14100d";
+            if (!pisca) { r(x - 3, hy + 3, 2, 2, ol); r(x + 1, hy + 3, 2, 2, ol); }
+            else { r(x - 3, hy + 4, 2, 1, ol); r(x + 1, hy + 4, 2, 1, ol); }
+            if (v.oculos) { r(x - 4, hy + 2, 3, 1, "#14100d"); r(x + 1, hy + 2, 3, 1, "#14100d"); r(x - 1, hy + 3, 2, 1, "#14100d"); }
+            // boca
+            if (estado === "problema") r(x - 1, hy + 6, 3, 1, "#7a2020");
+            else if (estado === "trabalhando") r(x - 1, hy + 6, 3, 1, "#a0523a");
+            // bracos digitando
+            if (estado === "trabalhando") {
+                const f = Math.floor(t / 160) % 2;
+                r(x - 9, by - 4 - f, 3, 3, v.pele); r(x + 6, by - 3 - (1 - f), 3, 3, v.pele);
+            } else {
+                r(x - 8, by - 6, 2, 5, v.camisa); r(x + 6, by - 6, 2, 5, v.camisa);
+            }
+        }
+    }
+
+    function desenharMesa(id, m, estado, t) {
+        const cx = m.cx, by = m.by;
+        // Tampo e frente
+        r(cx - 24, by - 1, 48, 4, "#c89b6a"); r(cx - 24, by - 1, 48, 1, "#e0b888");
+        r(cx - 23, by + 3, 46, 10, "#9b6f44"); r(cx - 21, by + 5, 12, 6, "#86603b");
+        r(cx - 23, by + 13, 2, 3, "#5e3f27"); r(cx + 21, by + 13, 2, 3, "#5e3f27");
+        if (estado === "vaga") {
+            // caixa de mudanca e plaquinha
+            r(cx - 16, by - 9, 12, 8, "#c79a5b"); r(cx - 16, by - 9, 12, 2, "#a77b40"); r(cx - 11, by - 9, 2, 8, "#e0c08a");
+            r(cx + 6, by - 9, 12, 8, "#fff8f0"); r(cx + 7, by - 8, 10, 6, "#ff5a1f");
+            r(cx + 11, by - 1, 2, 1, "#5a4636");
+            return;
+        }
+        // Monitor (de lado) com a tela na cor do estado
+        let tela = { trabalhando: "#35d07f", dormindo: "#1a2230", problema: "#ff4d4d", alerta: "#ffcc1a" }[estado] || "#35d07f";
+        if (estado === "problema" && Math.floor(t / 300) % 2) tela = "#7a1f1f";
+        r(cx + 9, by - 14, 13, 11, "#2b2b33"); r(cx + 10, by - 13, 11, 8, tela);
+        if (estado === "trabalhando") {
+            for (let i = 0; i < 3; i++) {
+                const w = 3 + ((Math.floor(t / 250) + i * 3) % 6);
+                r(cx + 11, by - 12 + i * 2, w, 1, "#0f5a33");
+            }
+        }
+        r(cx + 14, by - 3, 4, 2, "#2b2b33");
+        // Teclado e caneca
+        r(cx - 8, by - 2, 14, 2, "#e9e2d0");
+        r(cx - 20, by - 6, 4, 5, "#fff8f0"); r(cx - 16, by - 5, 1, 2, "#fff8f0");
+    }
+
+    function quadro(t) {
+        ctx.clearRect(0, 0, W, H);
+        desenharSala(t);
+        const porId = Object.fromEntries(dados.agentes.map(a => [a.id, a]));
+        // fileira de tras primeiro
+        ["gerente", "garimpeiro", "atendente", "criador", "espelhador", "convites"].forEach(id => {
+            const a = porId[id]; if (!a) return;
+            desenharPessoa(id, MESAS[id], a.estado, t);
+            desenharMesa(id, MESAS[id], a.estado, t);
+        });
+        requestAnimationFrame(quadro);
+    }
+
+    function esc(texto) {
+        const d = document.createElement("div"); d.textContent = texto == null ? "" : String(texto); return d.innerHTML;
+    }
+
+    function montarCamada() {
+        const camada = document.getElementById("camada");
+        camada.innerHTML = "";
+        dados.agentes.forEach(a => {
+            const m = MESAS[a.id]; if (!m) return;
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "esc-agente" + (a.id === selecionado ? " selecionado" : "");
+            b.style.left = (m.cx / W * 100) + "%";
+            b.style.top = ((m.by - 6) / H * 100) + "%";
+            b.setAttribute("aria-label", `${a.nome}: ${NOME_ESTADO[a.estado] || a.estado}. ${a.fala}`);
+            const icone = a.estado === "problema" ? "❗ " : a.estado === "alerta" ? "⚠️ " : a.estado === "dormindo" ? "💤 " : "";
+            // Mesa vaga nao tem balao (a plaquinha laranja ja diz); o nome ganha "(vaga)"
+            b.innerHTML = (a.estado === "vaga" ? "" : `<span class="esc-balao ${esc(a.estado)}">${icone}${esc(a.fala)}</span>`)
+                        + `<span class="esc-nome">${esc(a.nome)}${a.estado === "vaga" ? " (vaga)" : ""}</span>`;
+            b.addEventListener("click", () => { selecionado = a.id; montarCamada(); montarFicha(); });
+            camada.appendChild(b);
+        });
+    }
+
+    function montarPlacar() {
+        const conta = {};
+        dados.agentes.forEach(a => conta[a.estado] = (conta[a.estado] || 0) + 1);
+        document.getElementById("placar").innerHTML = Object.entries(conta).map(([estado, n]) =>
+            `<span><i class="esc-bolinha" style="background:${COR_ESTADO[estado]}"></i>${n} ${esc(NOME_ESTADO[estado] || estado)}</span>`
+        ).join("") + (dados.vigia_quando ? `<span>Conferido às ${esc(dados.vigia_quando)}</span>` : "");
+    }
+
+    function montarFicha() {
+        const a = dados.agentes.find(x => x.id === selecionado) || dados.agentes[0];
+        if (!a) return;
+        document.getElementById("ficha").innerHTML =
+            `<h2><i class="esc-bolinha" style="background:${COR_ESTADO[a.estado]}"></i>${esc(a.nome)}</h2>`
+            + `<p class="cargo">${esc(a.cargo)} · ${esc(NOME_ESTADO[a.estado] || a.estado)}`
+            + (a.decisoes ? ` · ${a.decisoes} decisão(ões) hoje` : "") + `</p>`
+            + `<ul>${a.linhas.map(l => `<li>${esc(l)}</li>`).join("")}</ul>`
+            + (a.link ? `<a class="botao botao-primario botao-ficha" href="${esc(a.link)}">Abrir a página dele</a>` : "")
+            + (a.id === "gerente" ? `<button type="button" class="botao botao-primario botao-ficha" id="conferir">Conferir agora</button>` : "");
+        const botao = document.getElementById("conferir");
+        if (botao) botao.addEventListener("click", async () => {
+            botao.disabled = true; botao.textContent = "Conferindo…";
+            try {
+                const resp = await fetch("/escritorio/conferir", { method: "POST" });
+                if (resp.ok) { dados = await resp.json(); montarTudo(); return; }
+                alert("Não consegui conferir agora.");
+            } catch (e) { alert("Sem conexão."); }
+            botao.disabled = false; botao.textContent = "Conferir agora";
+        });
+    }
+
+    function montarDiario() {
+        const caixa = document.getElementById("diario");
+        if (!dados.diario.length) {
+            caixa.innerHTML = `<p class="esc-vazio">Nenhuma decisão ainda. Quando a equipe agir sozinha (pausar um robô, mudar categorias, ajustar volume, publicar), aparece aqui.</p>`;
+            return;
+        }
+        const nomes = Object.fromEntries(dados.agentes.map(a => [a.id, a.nome]));
+        caixa.innerHTML = dados.diario.map(d =>
+            `<div class="esc-decisao${d.desfeito ? " desfeita" : ""}">
+                <div class="texto">
+                    <div class="quem">${esc(d.quando)} · ${esc(nomes[d.agente] || d.agente)}</div>
+                    <div class="acao">${esc(d.acao)}</div>
+                    <div class="motivo">${esc(d.motivo)}</div>
+                    ${d.desfeito ? `<div class="quem">Desfeito em ${esc(d.desfeito)}</div>` : ""}
+                </div>
+                ${!d.desfeito && d.desfazer ? `<button type="button" data-id="${esc(d.id)}">Desfazer</button>` : ""}
+            </div>`).join("");
+        caixa.querySelectorAll("button[data-id]").forEach(b => b.addEventListener("click", async () => {
+            if (!confirm("Desfazer essa decisão?")) return;
+            b.disabled = true;
+            const resp = await fetch(`/escritorio/desfazer/${encodeURIComponent(b.dataset.id)}`, { method: "POST" });
+            const corpo = await resp.json().catch(() => ({}));
+            if (!corpo.ok) { alert(corpo.erro || "Não consegui desfazer."); b.disabled = false; return; }
+            atualizar();
+        }));
+    }
+
+    function montarTudo() { montarCamada(); montarPlacar(); montarFicha(); montarDiario(); }
+
+    async function atualizar() {
+        try {
+            const resp = await fetch("/api/escritorio");
+            if (resp.ok) { dados = await resp.json(); montarTudo(); }
+        } catch (e) { /* sem internet: fica com o que ja tem */ }
+    }
+
+    montarTudo();
+    requestAnimationFrame(quadro);
+    setInterval(atualizar, 60000);
+})();
+</script>
+{% endblock %}

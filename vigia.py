@@ -147,11 +147,26 @@ def main() -> int:
     agora = dados.agora_brasil()
     problemas: list = []
     linhas: list = []
-    for conferir in (conferir_whatsapp, conferir_instagram):
+    por_agente: dict = {}  # para o Escritorio: problemas de cada funcionario
+    for agente, conferir in (("garimpeiro", conferir_whatsapp), ("atendente", conferir_instagram)):
+        antes = len(problemas)
         try:
             conferir(agora, problemas, linhas)
         except Exception as erro:  # o vigia nunca pode cair calado
             problemas.append(f"O vigia nao conseguiu conferir ({conferir.__name__}): {erro}")
+        por_agente[agente] = problemas[antes:]
+
+    try:
+        import escritorio_dados
+
+        escritorio_dados.gravar_vigia({
+            "quando": agora.strftime("%d/%m %H:%M"),
+            "problemas": problemas,
+            "linhas": linhas,
+            "por_agente": por_agente,
+        })
+    except Exception as erro:
+        linhas.append(f"Nao consegui gravar o resultado no Escritorio: {erro}")
 
     titulo = "TUDO CERTO" if not problemas else f"{len(problemas)} PROBLEMA(S)"
     texto = [f"Vigia dos robos - {agora:%d/%m %H:%M} - {titulo}", ""]

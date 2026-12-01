@@ -7,6 +7,14 @@
     <p class="aviso aviso-amarelo">⚠️ Não consegui ler os dados dos robôs: {{ erro_dados }}</p>
     {% endif %}
 
+    <a class="painel-linha" href="{{ url_for('escritorio') }}">
+        <div>
+            <h2>🏢 Escritório</h2>
+            <p class="linhas-info">A equipe toda numa sala, com o Diário de decisões</p>
+        </div>
+        <span class="selo selo-verde">Abrir</span>
+    </a>
+
     <a class="painel-linha" href="{{ url_for('whatsapp') }}">
         <div>
             <h2>WhatsApp</h2>

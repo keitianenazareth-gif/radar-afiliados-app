@@ -180,6 +180,145 @@ def robos():
     return render_template("robos.html", resumo=resumo, erro_dados=erro_dados)
 
 
+# ---------------------------------------------------------------------------
+# Escritorio: a equipe de robos vista como uma sala, com o Diario de decisoes
+# ---------------------------------------------------------------------------
+
+def _status_escritorio():
+    """Situacao de cada funcionario para a sala do Escritorio. Nunca levanta erro."""
+    import escritorio_dados as ed
+    import whatsapp_dados as wd
+
+    resumo, erro_dados = _resumo_robos()
+    try:
+        vigia = ed.ler_vigia()
+    except RuntimeError:
+        vigia = {}
+    try:
+        diario = ed.ler_diario(40)
+    except RuntimeError:
+        diario = []
+    por_agente = vigia.get("por_agente") or {}
+    hoje = wd.agora_brasil().strftime("%d/%m")
+
+    def decisoes_hoje(agente):
+        return sum(1 for d in diario if d.get("agente") == agente and str(d.get("quando", "")).startswith(hoje))
+
+    agentes = []
+
+    # Gerente / vigia
+    problemas = vigia.get("problemas") or []
+    if not vigia:
+        g_estado, g_fala = "alerta", "Ainda não fiz a primeira conferência"
+    elif problemas:
+        g_estado, g_fala = "alerta", f"Achei {len(problemas)} problema(s)"
+    else:
+        g_estado, g_fala = "trabalhando", "Tudo certo por aqui!"
+    agentes.append({
+        "id": "gerente", "nome": "Gerente", "cargo": "Vigia dos robôs",
+        "estado": g_estado, "fala": g_fala,
+        "linhas": ([f"Última conferência: {vigia.get('quando')}"] if vigia else [])
+                  + [f"⚠️ {p}" for p in problemas] + list(vigia.get("linhas") or [])[:6],
+        "link": "", "decisoes": decisoes_hoje("gerente"),
+    })
+
+    # Garimpeiro (WhatsApp)
+    try:
+        import robo_whatsapp
+        parado = bool(robo_whatsapp.ROBO_PARADO)
+    except Exception:
+        parado = False
+    w_problemas = list(por_agente.get("garimpeiro") or [])
+    if erro_dados:
+        w_problemas.append(f"Não consegui ler os dados: {erro_dados}")
+    if w_problemas:
+        w_estado, w_fala = "problema", "Preciso de ajuda!"
+    elif parado or not resumo["whatsapp_ligado"]:
+        w_estado, w_fala = "dormindo", "Robô pausado"
+    else:
+        w_estado = "trabalhando"
+        w_fala = f"{resumo['enviadas']} ofertas hoje" + (f" · próxima {resumo['proxima']}" if resumo["proxima"] else "")
+    agentes.append({
+        "id": "garimpeiro", "nome": "Garimpeiro", "cargo": "Ofertas no grupo do WhatsApp",
+        "estado": w_estado, "fala": w_fala,
+        "linhas": [f"⚠️ {p}" for p in w_problemas] + [
+            f"{resumo['enviadas']} de {resumo['meta']} ofertas enviadas hoje",
+            f"Próxima rodada: {resumo['proxima'] or '—'}",
+            f"{resumo['fila']} ofertas na fila · {resumo['cupons']} cupons válidos",
+        ],
+        "link": url_for("whatsapp"), "decisoes": decisoes_hoje("garimpeiro"),
+    })
+
+    # Atendente (Instagram QUERO + Direct)
+    a_problemas = list(por_agente.get("atendente") or [])
+    ig_erro = resumo.get("ig_erro") or ""
+    if ig_erro and not a_problemas:
+        a_problemas.append(ig_erro[:200])
+    if a_problemas:
+        vencida = any("venc" in p.lower() or "190" in p or "expired" in p.lower() for p in a_problemas)
+        a_estado, a_fala = "problema", ("Minha chave da Meta venceu!" if vencida else "Preciso de ajuda!")
+    elif not resumo["ig_ligado"]:
+        a_estado, a_fala = "dormindo", "Robô desligado"
+    else:
+        a_estado, a_fala = "trabalhando", f"{resumo['ig_esperando']} comentários esperando"
+    agentes.append({
+        "id": "atendente", "nome": "Atendente", "cargo": "Responde QUERO no Instagram",
+        "estado": a_estado, "fala": a_fala,
+        "linhas": [f"⚠️ {p}" for p in a_problemas] + [
+            f"QUERO nos comentários: {'ligado' if resumo['ig_ligado'] else 'desligado'}",
+            f"Direct: {'ligado' if resumo['direct_ligado'] else 'desligado'}",
+            f"Última conferida: {resumo['ig_quando'] or '—'}",
+        ],
+        "link": url_for("instagram_robo"), "decisoes": decisoes_hoje("atendente"),
+    })
+
+    vagas = [
+        ("criador", "Criador", "Posts e stories do Instagram", "Vai publicar stories e posts todo dia, sozinho."),
+        ("espelhador", "Espelhador", "Ofertas de outros grupos", "Vai repassar ofertas de outros grupos com o seu link."),
+        ("convites", "Convites", "Traz gente para o grupo", "Vai convidar quem já falou com o Clube e contar quem entra."),
+    ]
+    for ident, nome, cargo, texto in vagas:
+        agentes.append({
+            "id": ident, "nome": nome, "cargo": cargo, "estado": "vaga", "fala": "Vaga aberta",
+            "linhas": [texto, "Em contratação: próximas etapas da equipe."], "link": "", "decisoes": 0,
+        })
+
+    return {"agentes": agentes, "diario": diario, "vigia_quando": vigia.get("quando", "")}
+
+
+@app.route("/escritorio")
+def escritorio():
+    return render_template("escritorio.html", dados=_status_escritorio())
+
+
+@app.route("/api/escritorio")
+def api_escritorio():
+    return jsonify(_status_escritorio())
+
+
+@app.route("/escritorio/conferir", methods=["POST"])
+def escritorio_conferir():
+    """O Gerente faz uma conferencia na hora (mesma do vigia agendado)."""
+    import vigia
+
+    try:
+        vigia.main()
+    except Exception as erro:
+        return jsonify({"ok": False, "erro": str(erro)}), 500
+    return jsonify(_status_escritorio())
+
+
+@app.route("/escritorio/desfazer/<item_id>", methods=["POST"])
+def escritorio_desfazer(item_id):
+    import escritorio_dados as ed
+
+    try:
+        item = ed.desfazer(item_id)
+    except (ValueError, RuntimeError) as erro:
+        return jsonify({"ok": False, "erro": str(erro)}), 400
+    return jsonify({"ok": True, "item": item})
+
+
 @app.route("/shopee")
 def shopee():
     return render_template("shopee.html")
