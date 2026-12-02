@@ -11,6 +11,7 @@ import os
 import re
 import sys
 import tempfile
+import threading
 import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -81,6 +82,10 @@ def _exigir_login():
     # o servico esta no ar (se pedisse login, o Render veria 401 e nao
     # rotearia trafego para o app).
     if request.path == "/healthz":
+        return None
+    # Aviso da Meta (webhook do Instagram): a Meta nao tem a senha do site.
+    # A rota confere a assinatura da Meta no lugar do login.
+    if request.path == "/instagram/webhook":
         return None
     if not WEB_SENHA:
         return None  # login desligado
@@ -1596,6 +1601,11 @@ def instagram_robo():
     except Exception:  # noqa: BLE001 - a pagina abre mesmo sem o cofrinho
         conexao = {}
     try:
+        conexao["webhook_url"] = url_for("instagram_webhook", _external=True, _scheme="https")
+        conexao["webhook_senha"] = instagram_token.senha_do_webhook()
+    except Exception:  # noqa: BLE001 - sem a chave secreta do app
+        pass
+    try:
         import especialista_ig
 
         especialista = {**especialista_ig.ler_config(), "estado": especialista_ig.ler_estado()}
@@ -1650,6 +1660,54 @@ def instagram_especialista_ligar():
     flash("✅ Especialista ligada: publica stories sozinha às 10h e 15h." if ativo
           else "⏸ Especialista desligada: não publica mais stories sozinha.")
     return redirect(url_for("instagram_robo"))
+
+
+@app.route("/instagram/webhook", methods=["GET", "POST"])
+def instagram_webhook():
+    """A Meta chama aqui quando chega mensagem no Direct ou comentario.
+    GET = verificacao (uma vez, no painel). POST = aviso: roda o robo na hora."""
+    from web import instagram_token
+
+    try:
+        senha = instagram_token.senha_do_webhook()
+    except Exception:  # noqa: BLE001 - sem a chave secreta do app
+        return Response("indisponivel", 503)
+    if request.method == "GET":
+        if (request.args.get("hub.mode") == "subscribe"
+                and hmac.compare_digest(request.args.get("hub.verify_token", ""), senha)):
+            return Response(request.args.get("hub.challenge", ""), 200, mimetype="text/plain")
+        return Response("senha errada", 403)
+
+    if not instagram_token.assinatura_ok(request.get_data(), request.headers.get("X-Hub-Signature-256", "")):
+        return Response("assinatura invalida", 403)
+
+    # Varios avisos juntos: so 1 robo rodando por vez no site; quem chegar no meio
+    # marca "roda de novo" e a mesma linha de trabalho roda mais uma vez no fim.
+    _WEBHOOK["de_novo"] = True
+    if _WEBHOOK["trava"].acquire(blocking=False):
+        threading.Thread(target=_webhook_trabalhar, daemon=True).start()
+    # Responde 200 na hora (a Meta exige resposta rapida); o robo roda em segundo plano.
+    return Response("ok", 200)
+
+
+_WEBHOOK = {"trava": threading.Lock(), "de_novo": False}
+
+
+def _webhook_trabalhar():
+    from web import instagram_token
+
+    try:
+        while _WEBHOOK["de_novo"]:
+            _WEBHOOK["de_novo"] = False
+            try:
+                import robo_instagram as ri
+
+                instagram_token.usar_token_atual()
+                print(f"Webhook Instagram: {ri.rodar_agora()}")
+            except Exception as erro:  # noqa: BLE001 - o Railway confere de novo em 10 min
+                print(f"Webhook Instagram: falhou ({type(erro).__name__}: {erro})")
+    finally:
+        _WEBHOOK["trava"].release()
 
 
 @app.route("/instagram-robo/especialista/teste", methods=["POST"])

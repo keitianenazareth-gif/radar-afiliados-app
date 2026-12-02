@@ -92,6 +92,31 @@ def resumo() -> dict:
     }
 
 
+def senha_do_webhook() -> str:
+    """Senha de verificacao que a Keiti cola no painel da Meta (Webhooks).
+    Derivada da chave secreta do app: nao precisa de variavel nova no Render."""
+    import hashlib
+    import hmac
+
+    return hmac.new(_segredo().encode(), b"radar-webhook-instagram", hashlib.sha256).hexdigest()[:24]
+
+
+def assinatura_ok(corpo: bytes, assinatura: str) -> bool:
+    """Confere que o aviso veio mesmo da Meta (cabecalho X-Hub-Signature-256)."""
+    import hashlib
+    import hmac
+
+    esperado = "sha256=" + hmac.new(_segredo().encode(), corpo, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(esperado, str(assinatura or ""))
+
+
+def usar_token_atual() -> None:
+    """O site fica ligado dias seguidos: antes de responder, pega o token mais novo do cofrinho."""
+    token = str(guardado().get("token") or "")
+    if token:
+        _aplicar(token)
+
+
 def _aplicar(token: str) -> None:
     """Faz o modulo de publicar usar o token novo ja, sem reiniciar."""
     from web import instagram_publish as ig

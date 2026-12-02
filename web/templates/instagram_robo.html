@@ -37,6 +37,15 @@
                 {{ 'Reconectar' if conexao.conectado else 'Conectar Instagram' }}
             </a>
         </div>
+        {% if conexao.webhook_senha %}
+        <details style="margin-top:10px">
+            <summary class="linhas-info">⚡ Resposta na hora (dados para o painel da Meta → Webhooks)</summary>
+            <p class="linhas-info" style="margin:6px 0 0">URL de retorno de chamada:</p>
+            <input type="text" readonly value="{{ conexao.webhook_url }}" onclick="this.select()">
+            <p class="linhas-info" style="margin:6px 0 0">Verificar token:</p>
+            <input type="text" readonly value="{{ conexao.webhook_senha }}" onclick="this.select()">
+        </details>
+        {% endif %}
     </div>
 
     {% if especialista %}

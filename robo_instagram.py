@@ -99,6 +99,9 @@ CONFIG_PADRAO = {
 BOAS_VINDAS = ("Oi! Que bom ter você aqui 💛 Todo dia tem achadinhos com desconto no nosso "
                "grupo do WhatsApp. Toca no botão para entrar")
 PERGUNTA_PRONTA = "Quero entrar no grupo"
+# Mandado logo depois dos cartoes do QUERO no Direct (texto, para o link aparecer bem).
+CONVITE_GRUPO = ("💛 Quer receber achadinhos assim todo dia? Entra no nosso grupo do WhatsApp: "
+                 + GRUPO)
 # Sobre isso o robo nao responde: a Keiti ve no relatorio.
 _ASSUNTO_PARA_PESSOA = re.compile(
     r"pedido|entreg|troca|trocar|devol|reembols|rastre|nao chegou|problema|reclam|defeito|cancel")
@@ -543,6 +546,12 @@ def _rodar_direct(config: dict, resumo: dict, estado: dict) -> None:
                 novo["boas_vindas" if acao == "boas_vindas" else "cartoes"] = time.time()
                 if acao == "cartoes":
                     novo["cartoes_alvo"] = alvo
+                    # Convite do grupo em texto logo depois. Guarda o codigo em "robo" para
+                    # o robo nao achar, na proxima vez, que foi a Keiti que escreveu.
+                    sit_convite, id_convite = _enviar({"id": (mensagens[0].get("from") or {}).get("id")},
+                                                      {"text": CONVITE_GRUPO})
+                    if sit_convite == "ok" and id_convite:
+                        estado["robo"][id_convite] = time.time()
                 _registrar("Direct: convite do grupo enviado" if acao == "boas_vindas"
                            else "Direct: links enviados")
             else:
@@ -618,6 +627,18 @@ def rodar() -> dict:
                 dados._gravar_json(CHAVE_EXECUCAO, resumo)
         except RuntimeError as erro:
             print(f"Instagram: nao gravei o resumo ({erro}).")
+
+
+def rodar_agora(tentativas: int = 4, espera_s: int = 20) -> dict:
+    """Chamado pelo aviso da Meta (webhook) no site: roda ja. Se o Railway estiver
+    rodando naquele momento (trava ocupada), espera um pouco e tenta de novo."""
+    resumo = {}
+    for n in range(tentativas):
+        resumo = rodar()
+        if resumo.get("erro") != "Outra execução ainda estava em andamento.":
+            return resumo
+        time.sleep(espera_s)
+    return resumo
 
 
 if __name__ == "__main__":
