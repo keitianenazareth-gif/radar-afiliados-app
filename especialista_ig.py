@@ -205,6 +205,7 @@ def rodar() -> str:
         estado["feitos"][chave] = {"media_id": story["media_id"], "nome": story["nome"],
                                    "arte": story["arte"], "link": story["link"],
                                    "quando": f"{dados.agora_brasil():%H:%M}"}
+        estado.pop("ultimo_erro", None)  # deu certo: o aviso antigo sai do cartao
         dados._gravar_json(CHAVE_ESTADO, estado)
         _diario(f"Publiquei o story das {hora}h: {story['nome']}",
                 f"-{story['desconto']}% OFF, a partir de R$ {story['preco']}. "
