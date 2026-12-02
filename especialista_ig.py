@@ -85,7 +85,11 @@ def _robo_do_quero_ok() -> str:
 def horario_da_vez(config: dict, estado: dict) -> int | None:
     """O horario que deve ser publicado agora, ou None."""
     agora = dados.agora_brasil()
-    for hora in sorted(int(h) for h in config.get("horarios") or []):
+    horas = {int(h) for h in config.get("horarios") or []}
+    teste = config.get("teste") or {}
+    if teste.get("data") == estado.get("data") and teste.get("hora") is not None:
+        horas.add(int(teste["hora"]))  # "story de teste agora", pedido no site (vale so no dia)
+    for hora in sorted(horas):
         chave = str(hora)
         if chave in estado["feitos"]:
             continue

@@ -64,6 +64,11 @@
                 {% if especialista.estado.ultimo_erro %}
                 <p class="linhas-info" style="margin:4px 0 0">⚠️ {{ especialista.estado.ultimo_erro }}</p>
                 {% endif %}
+                <form action="{{ url_for('instagram_especialista_teste') }}" method="post" class="inline"
+                      style="margin-top:8px"
+                      onsubmit="return confirm('Publicar 1 story de teste de verdade no Instagram, na próxima rodada (até 10 min)?');">
+                    <button type="submit" class="botao botao-secundario">🧪 STORY DE TESTE AGORA</button>
+                </form>
             </div>
             <form action="{{ url_for('instagram_especialista_ligar') }}" method="post" class="inline">
                 <input type="hidden" name="ativo" value="{{ '0' if especialista.ativo else '1' }}">

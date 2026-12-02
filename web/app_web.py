@@ -1652,6 +1652,19 @@ def instagram_especialista_ligar():
     return redirect(url_for("instagram_robo"))
 
 
+@app.route("/instagram-robo/especialista/teste", methods=["POST"])
+def instagram_especialista_teste():
+    """Pede 1 story de teste: o Railway publica na proxima rodada (ate 10 min)."""
+    import especialista_ig
+    import whatsapp_dados as dados
+
+    agora = dados.agora_brasil()
+    especialista_ig.salvar_config({"ativo": True, "teste": {"data": f"{agora:%Y-%m-%d}", "hora": agora.hour}})
+    flash(f"🧪 Story de teste pedido para as {agora.hour}h: a Especialista publica na próxima rodada "
+          "do robô (em até 10 minutos). Recarregue esta página depois para ver o resultado.")
+    return redirect(url_for("instagram_robo"))
+
+
 @app.route("/instagram-robo/ligar", methods=["POST"])
 def instagram_robo_ligar():
     import robo_instagram as ri
