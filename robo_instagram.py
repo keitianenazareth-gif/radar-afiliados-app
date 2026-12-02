@@ -63,7 +63,10 @@ PAUSA = (3, 8)  # segundos entre uma mensagem e outra
 ERROS_PARA_PARAR = {4, 17, 32, 190, 613}  # limite de uso ou token invalido
 
 FOTOS = "https://clube-doquero.vercel.app/imagens/"
+# Link de reserva. O robo usa o link ATUAL do grupo, pego no WhatsApp (link_do_grupo).
 GRUPO = "https://chat.whatsapp.com/KzZ1GGjCru9FnmH0U4Jvs4"
+CHAVE_LINK_GRUPO = "instagram:grupo_link"
+LINK_GRUPO_VALE_S = 30 * 60
 
 # Comentarios dos testes de 05/11, que ja receberam mensagem.
 JA_RESPONDIDOS_NOS_TESTES = (
@@ -100,8 +103,7 @@ BOAS_VINDAS = ("Oi! Que bom ter você aqui 💛 Todo dia tem achadinhos com desc
                "grupo do WhatsApp. Toca no botão para entrar")
 PERGUNTA_PRONTA = "Quero entrar no grupo"
 # Mandado logo depois dos cartoes do QUERO no Direct (texto, para o link aparecer bem).
-CONVITE_GRUPO = ("💛 Quer receber achadinhos assim todo dia? Entra no nosso grupo do WhatsApp: "
-                 + GRUPO)
+CONVITE_GRUPO = "💛 Quer receber achadinhos assim todo dia? Entra no nosso grupo do WhatsApp: {link}"
 # Sobre isso o robo nao responde: a Keiti ve no relatorio.
 _ASSUNTO_PARA_PESSOA = re.compile(
     r"pedido|entreg|troca|trocar|devol|reembols|rastre|nao chegou|problema|reclam|defeito|cancel")
@@ -287,9 +289,34 @@ def codigo_do_post(texto: str) -> str:
     return texto if re.fullmatch(r"[\w-]{5,20}", texto) else ""
 
 
+def link_do_grupo() -> str:
+    """Link de convite ATUAL do grupo do WhatsApp (se a Keiti redefinir o link no
+    WhatsApp, o robo pega o novo sozinho). Guardado 30 min no Upstash; se o
+    WhatsApp nao responder, usa o ultimo que deu certo e, por ultimo, GRUPO."""
+    salvo = {}
+    try:
+        salvo = dados._ler_json(CHAVE_LINK_GRUPO, {}) or {}
+        if salvo.get("link") and time.time() - float(salvo.get("quando") or 0) < LINK_GRUPO_VALE_S:
+            return salvo["link"]
+        import robo_whatsapp as rw
+
+        grupo = rw.grupo_destino()
+        if grupo:
+            corpo = rw._evolution("GET", f"/group/inviteCode/{rw._env('WHATSAPP_INSTANCIA')}?groupJid={grupo}")
+            link = str((corpo or {}).get("inviteUrl") or "")
+            if not link and (corpo or {}).get("inviteCode"):
+                link = f"https://chat.whatsapp.com/{corpo['inviteCode']}"
+            if link.startswith("https://chat.whatsapp.com/"):
+                dados._gravar_json(CHAVE_LINK_GRUPO, {"link": link, "quando": time.time()})
+                return link
+    except Exception as erro:  # noqa: BLE001 - sem WhatsApp, usa o ultimo link bom
+        print(f"Instagram: nao peguei o link atual do grupo ({erro}).")
+    return str(salvo.get("link") or GRUPO)
+
+
 def montar_mensagem(post: dict) -> dict:
     """Capa padrao + um cartao por produto, todos com o botao do grupo."""
-    botao_grupo = {"type": "web_url", "url": GRUPO, "title": "Entrar no grupo"}
+    botao_grupo = {"type": "web_url", "url": link_do_grupo(), "title": "Entrar no grupo"}
     cartoes = [{
         "title": "Oi! Que bom ter você aqui 💛",
         "subtitle": "Deslize para ver os links",
@@ -549,7 +576,7 @@ def _rodar_direct(config: dict, resumo: dict, estado: dict) -> None:
                     # Convite do grupo em texto logo depois. Guarda o codigo em "robo" para
                     # o robo nao achar, na proxima vez, que foi a Keiti que escreveu.
                     sit_convite, id_convite = _enviar({"id": (mensagens[0].get("from") or {}).get("id")},
-                                                      {"text": CONVITE_GRUPO})
+                                                      {"text": CONVITE_GRUPO.format(link=link_do_grupo())})
                     if sit_convite == "ok" and id_convite:
                         estado["robo"][id_convite] = time.time()
                 _registrar("Direct: convite do grupo enviado" if acao == "boas_vindas"
@@ -562,7 +589,7 @@ def _rodar_direct(config: dict, resumo: dict, estado: dict) -> None:
 def mensagem_boas_vindas() -> dict:
     return {"attachment": {"type": "template", "payload": {
         "template_type": "button", "text": BOAS_VINDAS,
-        "buttons": [{"type": "web_url", "url": GRUPO, "title": "Entrar no grupo"}],
+        "buttons": [{"type": "web_url", "url": link_do_grupo(), "title": "Entrar no grupo"}],
     }}}
 
 

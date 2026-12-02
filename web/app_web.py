@@ -1606,6 +1606,10 @@ def instagram_robo():
     except Exception:  # noqa: BLE001 - sem a chave secreta do app
         pass
     try:
+        conexao["grupo_link"] = ri.link_do_grupo()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         import especialista_ig
 
         especialista = {**especialista_ig.ler_config(), "estado": especialista_ig.ler_estado()}

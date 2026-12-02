@@ -138,6 +138,10 @@
                     Responde quem escreveu nas últimas 24 horas. A primeira mensagem recebe o convite do grupo, e "quero" recebe os links do último post da lista.
                     Assunto de pedido e conversa que você já atende aparecem no relatório, sem resposta do robô.
                 </p>
+                {% if conexao.grupo_link %}
+                <p class="linhas-info" style="margin:6px 0 0">Link do grupo que o robô manda (pego no WhatsApp):
+                    <a class="link-pequeno" href="{{ conexao.grupo_link }}" target="_blank" rel="noopener">{{ conexao.grupo_link }}</a></p>
+                {% endif %}
             </div>
             <form action="{{ url_for('instagram_robo_direct') }}" method="post" class="inline">
                 <input type="hidden" name="ativo" value="{{ '0' if config.direct_ativo else '1' }}">
