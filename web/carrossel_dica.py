@@ -115,13 +115,14 @@ def montar_lamina_dica(foto: Image.Image, numero_item: int, dica: str, detalhe: 
     d = ImageDraw.Draw(t)
     d.ellipse((60, 60, 160, 160), fill=ROSA)
     d.text((110, 112), str(numero_item), font=sd._fonte(sd.ALTA, 76), fill=BRANCO, anchor="mm")
-    linhas = cd._quebrar(dica.upper(), sd.ALTA, 120, 960)[:2]
+    linhas, tam = cd._quebrar_cabe(dica.upper(), sd.ALTA, (120, 100, 86, 74), 960, 2)
+    passo = int(tam * 0.87)
     detalhes = cd._quebrar(detalhe, sd.TEXTO, 38, 900)[:3]
     # de baixo para cima: pilula (H-125), detalhe logo acima dela, dica acima do detalhe
-    y = H - 165 - len(detalhes) * 50 - 10 - len(linhas) * 104 + 52
+    y = H - 165 - len(detalhes) * 50 - 10 - len(linhas) * passo + passo // 2
     for linha in linhas:
-        sd._texto(t, (W // 2, y), linha, cd._caber(linha, sd.ALTA, 120, 980), sombra=8)
-        y += 104
+        sd._texto(t, (W // 2, y), linha, cd._caber(linha, sd.ALTA, tam, 980), sombra=8)
+        y += passo
     y += 10
     for linha in detalhes:
         sd._texto(t, (W // 2, y), linha, sd._fonte(sd.TEXTO, 38), sombra=5)
@@ -171,7 +172,7 @@ def montar(evitar: set | None = None) -> dict:
             "link": rw.link_afiliado_shopee(p) or str(p.get("offerLink") or ""),
         })
     laminas.append(montar_final(ofertas[-1][1]))
-    return {"termo": termo, "titulo": txt["titulo"], "legenda": legenda(txt, assunto),
+    return {"termo": termo, "assunto": assunto, "titulo": txt["titulo"], "legenda": legenda(txt, assunto),
             "laminas": laminas, "produtos": produtos}
 
 
@@ -192,11 +193,11 @@ def story_segue(foto: Image.Image, assunto: str) -> Image.Image:
     ImageDraw.Draw(t).ellipse((SW // 2 - 214, 556, SW // 2 + 214, 984), outline=BRANCO, width=6)
     # titulo fora dos 200 px de cima (o nome do perfil cobre)
     sd._texto(t, (SW // 2, 330), "AMANHÃ TEM", sd._fonte(sd.ALTA, 150), sombra=8)
-    linhas = cd._quebrar(assunto.upper(), sd.ALTA, 120, 960)[:2]
+    linhas, tam = cd._quebrar_cabe(assunto.upper(), sd.ALTA, (120, 100, 86), 960, 2)
     y = 1110
     for linha in linhas:
-        sd._texto(t, (SW // 2, y), linha, cd._caber(linha, sd.ALTA, 120, 980), sombra=8)
-        y += 110
+        sd._texto(t, (SW // 2, y), linha, cd._caber(linha, sd.ALTA, tam, 980), sombra=8)
+        y += int(tam * 0.92)
     d = ImageDraw.Draw(t)
     d.rounded_rectangle((150, 1420, 930, 1540), 60, fill=ROSA)
     d.text((SW // 2, 1480), "segue pra não perder", font=sd._fonte(sd.FORTE, 46), fill=BRANCO, anchor="mm")

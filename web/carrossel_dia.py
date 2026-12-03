@@ -177,7 +177,7 @@ def fotos_aprovadas(termo: str, itens: list) -> list | None:
     )}]
     for n, (p, foto) in enumerate(itens, start=1):
         miniatura = foto.copy()
-        miniatura.thumbnail((256, 256))
+        miniatura.thumbnail((512, 512))  # 256 era pequeno demais para ler o texto do vendedor
         buf = io.BytesIO()
         miniatura.save(buf, "JPEG", quality=80)
         partes.append({"text": f"Foto {n}: {str(p.get('productName') or '')[:80]}"})
@@ -242,13 +242,21 @@ def _quebrar(texto: str, fonte_nome: str, tamanho: int, largura: int) -> list:
     return linhas + ([atual] if atual else [])
 
 
+def _quebrar_cabe(texto: str, fonte_nome: str, tamanhos: tuple, largura: int, max_linhas: int) -> tuple:
+    """(linhas, tamanho): diminui a fonte ate o texto inteiro caber em max_linhas (nunca corta palavras)."""
+    for tam in tamanhos:
+        linhas = _quebrar(texto, fonte_nome, tam, largura)
+        if len(linhas) <= max_linhas:
+            return linhas, tam
+    return _quebrar(texto, fonte_nome, tamanhos[-1], largura), tamanhos[-1]
+
+
 def montar_capa(foto: Image.Image, titulo: str, subtitulo: str) -> Image.Image:
     t = _encaixar(foto)
     _degrade(t, 0, 260, 120, para_baixo=False)
     _degrade(t, 560, H, 235)
     sd._texto(t, (W // 2, 90), "achadinhos do clube", sd._fonte(sd.FORTE, 34), sombra=5)
-    linhas = _quebrar(titulo.upper(), sd.ALTA, 190, 960)[:3]
-    tam = 190 if len(linhas) <= 2 else 150
+    linhas, tam = _quebrar_cabe(titulo.upper(), sd.ALTA, (190, 150, 125, 105), 960, 3)
     y = H - 330 - (len(linhas) - 1) * int(tam * 0.86)
     for linha in linhas:
         sd._texto(t, (W // 2, y), linha, _caber(linha, sd.ALTA, tam, 980), sombra=9)
