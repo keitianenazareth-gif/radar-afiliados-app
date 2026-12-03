@@ -78,7 +78,7 @@ PRODUTOS_LEGAIS = [
     "ring light", "carregador portatil", "massageador", "tapete sala", "cortina blackout",
     "jogo de panelas", "luminaria de mesa", "mala de viagem", "kit churrasco",
 ]
-COTA_ML = 4            # ofertas do Mercado Livre (fila + reserva) em cada rodada; a Shopee completa
+COTA_ML = 10           # (era 4; a Keiti pediu ~10 em 03/12) ofertas do Mercado Livre (fila + reserva) em cada rodada; a Shopee completa
 PRECO_MINIMO = 5       # R$ (abaixo disso costuma ser so a variacao mais barata do anuncio)
 # Se o GitHub atrasar, o lote ainda sai ate esse tanto de horas depois do horario.
 CATEGORIAS_POR_LOTE = 5

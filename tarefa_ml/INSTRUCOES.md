@@ -14,8 +14,8 @@ coloca ofertas na fila da página /whatsapp; o robô manda a fila nas rodadas (d
 | 15h30 | 5 do painel | 2 | nenhum | na rodada das 16h em diante |
 | Depois das 16h (18h30) | 3 do painel + 2 do Ofertaço | 2 | nenhum | na rodada das 19h em diante |
 
-Além disso, **toda execução coloca até 10 ofertas de RESERVA do painel de
-afiliados** (passo 2b). Desde 03/12 o robô põe até 4 do Mercado Livre em
+Além disso, **toda execução coloca até 25 ofertas de RESERVA do painel de
+afiliados** (passo 2b). Desde 03/12 o robô põe até 10 do Mercado Livre em
 TODA rodada do grupo (a Keiti pediu mais ML): primeiro as da fila, depois
 completa com a reserva. O que sobrar da reserva vence às 21h do mesmo dia.
 
@@ -55,11 +55,13 @@ Pasta do projeto: `C:\Users\keiti\Desktop\radar-afiliados-projeto`
      `"vale_ate_hora": "12:00"` e `"prioridade": true` no arquivo. `BLACK
      FRIDAY` e `OFERTA IMPERDÍVEL` valem em qualquer horário.
 
-   **2b. Reserva (toda execução, até 10):** mais ofertas do **painel de
+   **2b. Reserva (toda execução, até 25):** mais ofertas do **painel de
    afiliados** (Ganhos extras), nunca do Ofertaço (ele vence rápido), diferentes
    das 5 escolhidas acima e entre si (nada do mesmo tipo). As mesmas regras
    abaixo valem. No arquivo, cada uma leva `"reserva": true` (o `fila_ml.py`
-   coloca o prazo das 21h sozinho). Se não houver 10 boas, colocar menos.
+   coloca o prazo das 21h sozinho). Se não houver 25 boas, colocar menos. Para achar
+   tantas, rolar o painel até o fim e usar também outras abas/filtros do painel
+   (além de "Ganhos extras"); gerar todos os links de uma vez no passo 3.
 
    **2c. Garimpo de outros grupos (toda execução, até 4):** rodar
    `.\.venv312\Scripts\python.exe espelho_ml.py`. Ele lista ofertas do
