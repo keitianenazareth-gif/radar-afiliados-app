@@ -154,6 +154,7 @@ def montar_final(foto: Image.Image) -> Image.Image:
 
 def montar(evitar: set | None = None) -> dict:
     """Escolhe, escreve e desenha o carrossel de dica. Nao sobe nada e nao publica."""
+    cd.iniciar_prazo()
     termo, assunto, ofertas = escolher(evitar)
     nomes_originais = [str(p.get("productName") or "") for p, _ in ofertas]
     txt = textos(assunto, nomes_originais)

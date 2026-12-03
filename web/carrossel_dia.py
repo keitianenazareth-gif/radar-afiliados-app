@@ -26,7 +26,13 @@ from web import stories_dia as sd
 W, H = 1080, 1350
 BRANCO, ESC, ROSA = (255, 255, 255), (20, 14, 10), (236, 32, 118)
 MIN_PRODUTOS, MAX_PRODUTOS = 5, 6
-MAX_CANDIDATOS = 12   # quantas fotos o Gemini confere por tema
+MAX_CANDIDATOS = 10   # quantas fotos o Gemini confere por tema
+PRAZO_GEMINI_S = 6 * 60   # tempo maximo de Gemini por montagem (o robo do Railway nao pode ficar preso)
+_PRAZO = {"ate": 0.0}
+
+
+def iniciar_prazo() -> None:
+    _PRAZO["ate"] = time.time() + PRAZO_GEMINI_S
 # Cada modelo tem a sua cota gratis por dia. O robo do WhatsApp usa o gemini-3.6-flash o dia todo,
 # entao o carrossel comeca por OUTROS modelos e so usa o 3.6 por ultimo. Tambem cobre o 503 ("alta demanda").
 MODELOS_GEMINI = ("gemini-3.8-flash", "gemini-3.5-flash", "gemini-flash-latest", "gemini-3.6-flash")
@@ -124,11 +130,16 @@ def _gemini(partes: list, esquema: dict, temperatura: float = 0.2):
                              "responseMimeType": "application/json", "responseSchema": esquema},
     }
     # Modelo principal lotado (503) acontece: tenta 2x e passa para o reserva.
+    # Tudo dentro do PRAZO da montagem: o robo do Railway nunca fica preso esperando o Gemini.
     for modelo in MODELOS_GEMINI:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
         for tentativa in range(2):
+            resta = _PRAZO["ate"] - time.time() if _PRAZO["ate"] else 60
+            if resta < 10:
+                print("  Carrossel: acabou o tempo para o Gemini nesta rodada.")
+                return None
             try:
-                resp = requests.post(f"{url}?key={ia.GEMINI_API_KEY}", json=corpo, timeout=90)
+                resp = requests.post(f"{url}?key={ia.GEMINI_API_KEY}", json=corpo, timeout=min(60, resta))
             except requests.RequestException as erro:
                 print(f"  Carrossel: {modelo} sem resposta ({type(erro).__name__}).")
                 time.sleep(5)
@@ -166,7 +177,7 @@ def fotos_aprovadas(termo: str, itens: list) -> list | None:
     )}]
     for n, (p, foto) in enumerate(itens, start=1):
         miniatura = foto.copy()
-        miniatura.thumbnail((384, 384))
+        miniatura.thumbnail((256, 256))
         buf = io.BytesIO()
         miniatura.save(buf, "JPEG", quality=80)
         partes.append({"text": f"Foto {n}: {str(p.get('productName') or '')[:80]}"})
@@ -360,6 +371,7 @@ def legenda(termo: str, txt: dict) -> str:
 def montar(evitar: set | None = None, termos: list | None = None) -> dict:
     """Escolhe, desenha e escreve. Devolve {termo, titulo, legenda, laminas: [PIL], produtos: [...]}.
     Nao sobe nada e nao publica."""
+    iniciar_prazo()
     termo, ofertas = escolher(evitar, termos)
     nomes_originais = [str(p.get("productName") or "") for p, _ in ofertas]
     txt = textos(termo, nomes_originais)
