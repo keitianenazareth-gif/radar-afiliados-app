@@ -78,13 +78,23 @@ def _baixar_foto(url: str) -> Image.Image:
     return Image.open(io.BytesIO(resp.content)).convert("RGB")
 
 
-def escolher_ofertas(quantidade: int = QUANTIDADE, evitar: set | None = None, termos: list | None = None) -> list:
+def escolher_ofertas(quantidade: int = QUANTIDADE, evitar: set | None = None, termos: list | None = None,
+                     extras: list | None = None) -> list:
     """Ofertas boas da Shopee com foto de ambiente, uma de cada tipo.
-    termos: buscas a tentar primeiro (ex.: as da Curadora); depois as fixas."""
+    termos: buscas a tentar primeiro (ex.: as da Curadora); depois as fixas.
+    extras: produtos ja conhecidos (ex.: garimpo de outros grupos) que concorrem junto."""
     evitar = set(evitar or ())
     bloqueadas = dados.ler_config().get("palavras_bloqueadas") or []
     termos = list(termos or []) + random.sample(TERMOS, len(TERMOS))
     candidatos, vistos = [], set()
+    for p in extras or []:
+        k = str(p.get("itemId"))
+        if (k in vistos or k in evitar or not rw._passa_no_filtro(p, bloqueadas)
+                or numero(p.get("priceDiscountRate")) < DESCONTO_MINIMO
+                or numero(p.get("ratingStar")) < NOTA_MINIMA or numero(p.get("sales")) < VENDAS_MINIMAS):
+            continue
+        vistos.add(k)
+        candidatos.append(p)
     for termo in termos[:6]:
         for ordem in (2, 5):
             try:
@@ -157,9 +167,33 @@ def _mil(vendas: float) -> str:
     return f"+{int(vendas // 1000)} mil vendidos" if vendas >= 1000 else f"+{int(vendas)} vendidos"
 
 
+def _fundo_vitrine(foto: Image.Image) -> Image.Image:
+    """Foto de fundo branco (padrao do Mercado Livre): produto num cartao branco
+    arredondado sobre fundo escuro com um toque de rosa. O texto fica legivel."""
+    t = Image.new("RGB", (W, H), ESC)
+    brilho = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(brilho).ellipse((-200, 300, W + 200, 1400), fill=110)
+    t.paste(Image.new("RGB", (W, H), ROSA), mask=brilho.filter(ImageFilter.GaussianBlur(160)))
+    lado = 820
+    cartao = Image.new("RGB", (lado, lado), BRANCO)
+    produto = foto.copy()
+    produto.thumbnail((lado - 80, lado - 80), Image.LANCZOS)
+    cartao.paste(produto, ((lado - produto.width) // 2, (lado - produto.height) // 2))
+    mascara = Image.new("L", (lado, lado), 0)
+    ImageDraw.Draw(mascara).rounded_rectangle((0, 0, lado - 1, lado - 1), 48, fill=255)
+    sombra = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(sombra).rounded_rectangle((130, 450, 130 + lado, 450 + lado), 48, fill=160)
+    t.paste(Image.new("RGB", (W, H), (0, 0, 0)), mask=sombra.filter(ImageFilter.GaussianBlur(30)))
+    t.paste(cartao, ((W - lado) // 2, 420), mascara)
+    return t
+
+
 def montar_arte(foto: Image.Image, nome: str, preco: float, desconto: float,
-                nota: float, vendas: float, data: str, chamada: str = "link aqui") -> Image.Image:
-    """Arte 1080x1920 no estilo aprovado (versao 3)."""
+                nota: float, vendas: float, data: str, chamada: str = "link aqui",
+                loja: str = "Shopee") -> Image.Image:
+    """Arte 1080x1920 no estilo aprovado (versao 3). Foto de fundo branco vira "vitrine"."""
+    if fundo_branco(foto):
+        return _montar_vitrine(foto, nome, preco, desconto, nota, vendas, data, chamada, loja)
     quadrada = foto.resize((W, W), Image.LANCZOS)
     t = quadrada.resize((W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(45))
     t.paste(quadrada, (0, 230))
@@ -180,16 +214,36 @@ def montar_arte(foto: Image.Image, nome: str, preco: float, desconto: float,
     d = ImageDraw.Draw(t)
     d.rounded_rectangle((770, 1140, 1020, 1230), 45, fill=ROSA)
     d.text((895, 1185), f"-{int(desconto)}% OFF", font=_fonte(FORTE, 40), fill=BRANCO, anchor="mm")
+    _rodape(t, data, chamada, loja, nota, vendas, preco)
+    return t
+
+
+def _rodape(t: Image.Image, data: str, chamada: str, loja: str, nota: float, vendas: float, preco: float) -> None:
     _texto(t, (W // 2, 1380), "a partir de", _fonte(TEXTO, 40))
     _texto(t, (W // 2, 1480), f"R$ {_preco(preco)}", _fonte(ALTA, 170), AMARELO)
-    linha = f"nota {nota:.1f}".replace(".", ",") + f" · {_mil(vendas)}"
-    _texto(t, (W // 2, 1590), linha, _fonte(TEXTO, 36))
+    partes = ([f"nota {nota:.1f}".replace(".", ",")] if nota else []) + ([_mil(vendas)] if vendas else [])
+    if partes:
+        _texto(t, (W // 2, 1590), " · ".join(partes), _fonte(TEXTO, 36))
     d = ImageDraw.Draw(t)
     d.rounded_rectangle((170, 1650, 910, 1780), 65, outline=BRANCO, width=5)
     d.text((W // 2, 1715), chamada, font=_fonte(FORTE, 38), fill=BRANCO, anchor="mm")
-    _texto(t, (W // 2, 1832), f"preço visto em {data} na Shopee, pode mudar · link de afiliada",
-           _fonte(TEXTO, 25), sombra=3)
+    _texto(t, (W // 2, 1832), f"preço visto em {data} {'no' if loja == 'Mercado Livre' else 'na'} {loja}, "
+           "pode mudar · link de afiliada", _fonte(TEXTO, 25), sombra=3)
     _texto(t, (W // 2, 1880), "@clube.doquero", _fonte(FORTE, 30), sombra=3)
+
+
+def _montar_vitrine(foto, nome, preco, desconto, nota, vendas, data, chamada, loja) -> Image.Image:
+    t = _fundo_vitrine(foto)
+    _texto(t, (W // 2, 150), "achadinho do dia", _fonte(FORTE, 46))
+    tam = 72
+    while ImageDraw.Draw(t).textlength(nome, font=_fonte(TEXTO, tam)) > 900 and tam > 40:
+        tam -= 4
+    _texto(t, (W // 2, 320), nome, _fonte(TEXTO, tam))
+    if desconto:
+        d = ImageDraw.Draw(t)
+        d.rounded_rectangle((770, 1180, 1020, 1270), 45, fill=ROSA)
+        d.text((895, 1225), f"-{int(desconto)}% OFF", font=_fonte(FORTE, 40), fill=BRANCO, anchor="mm")
+    _rodape(t, data, chamada, loja, nota, vendas, preco)
     return t
 
 

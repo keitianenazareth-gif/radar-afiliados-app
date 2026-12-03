@@ -5,17 +5,19 @@ A "Especialista do Instagram" da equipe (mesa "Criador" do Escritorio).
 Manual completo: C:\\Projetos\\clubedoquero\\Especialista do Instagram - manual.md
 
 Esta parte roda no Railway (chamada a cada 10 min pelo robo_whatsapp.py) e publica
-os STORIES DE ACHADINHO sozinha, nos horarios de HORARIOS:
+os STORIES DE ACHADINHO sozinha, STORIES_POR_DIA vezes por dia, espalhados entre
+INICIO_STORIES e FIM_STORIES (a Keiti pediu 20 por dia em 03/12/2026):
     1. confere as travas (ligada? robo do QUERO ok? ja publicou nesse horario?)
-    2. escolhe 1 oferta da Shopee com foto de ambiente (buscas da Curadora primeiro)
+    2. escolhe 1 oferta: Mercado Livre da fila do WhatsApp (link meli.la da Keiti)
+       quando tiver uma boa; senao Shopee (garimpo de outros grupos + buscas)
     3. monta a arte v3 (aprovada) com "responde QUERO" no lugar de "link aqui"
     4. publica o story e liga os produtos ao robo do QUERO (Direct)
     5. anota no Diario do Escritorio (Desfazer = pausar a Especialista)
 
 Upstash:
-    especialista:config   {"ativo": bool, "horarios": [10, 15]}
-    especialista:estado   {"data": "AAAA-MM-DD", "feitos": {"10": {...}}, "tentativas": {"10": n}}
-    especialista:usados   {item_id: timestamp}  (nao repetir produto por 30 dias)
+    especialista:config   {"ativo": bool, "stories_por_dia": 20, ...}
+    especialista:estado   {"data": "AAAA-MM-DD", "feitos": {"08:45": {...}}, "tentativas": {"08:45": n}}
+    especialista:usados   {item_id: timestamp}  (nao repetir produto por DIAS_SEM_REPETIR)
 
 O carrossel das 19h (Canva) e o relatorio de domingo sao feitos pelo Claude, fora daqui.
 """
@@ -31,10 +33,13 @@ import whatsapp_dados as dados
 CHAVE_CONFIG = "especialista:config"
 CHAVE_ESTADO = "especialista:estado"
 CHAVE_USADOS = "especialista:usados"
-HORARIOS_PADRAO = [10, 15]
-JANELA_H = 2            # se passou 2h do horario sem conseguir, desiste daquele horario
+STORIES_POR_DIA = 20
+INICIO_STORIES, FIM_STORIES = 8 * 60, 22 * 60   # minutos do dia (8h e 22h)
+JANELA_MIN = 40         # passou 40 min do horario sem conseguir: desiste dele (o proximo vem logo)
+JANELA_H = 2            # carrossel: se passou 2h do horario sem conseguir, desiste
 MAX_TENTATIVAS = 3      # por horario (cada execucao do Railway e' 1 tentativa)
-DIAS_SEM_REPETIR = 30
+DIAS_SEM_REPETIR = 7    # com 20 stories por dia, 30 dias esgotava as ofertas boas
+DESCONTO_MINIMO_ML = 20
 CHAMADA = "responde QUERO"
 HORA_CARROSSEL_PADRAO = 19
 CHAVE_DO_CARROSSEL = "carrossel"   # em estado["feitos"] / estado["tentativas"]
@@ -43,7 +48,7 @@ CHAVE_DO_CARROSSEL = "carrossel"   # em estado["feitos"] / estado["tentativas"]
 # ------------------------------------------------------------------ config
 
 def ler_config() -> dict:
-    config = {"ativo": False, "horarios": HORARIOS_PADRAO,
+    config = {"ativo": False, "stories_por_dia": STORIES_POR_DIA,
               # carrossel do feed (arte aprovada pela Keiti em 02/12/2026)
               "carrossel_ativo": True, "carrossel_hora": HORA_CARROSSEL_PADRAO}
     config.update(dados._ler_json(CHAVE_CONFIG, {}) or {})
@@ -86,19 +91,36 @@ def _robo_do_quero_ok() -> str:
     return ""
 
 
-def horario_da_vez(config: dict, estado: dict) -> int | None:
-    """O horario que deve ser publicado agora, ou None."""
+def grade_stories(config: dict) -> list:
+    """Minutos do dia dos stories: STORIES_POR_DIA espalhados de 8h a 22h (de 5 em 5 min)."""
+    n = max(1, min(30, int(config.get("stories_por_dia") or STORIES_POR_DIA)))
+    if n == 1:
+        return [INICIO_STORIES]
+    passo = (FIM_STORIES - INICIO_STORIES) / (n - 1)
+    return sorted({int(round((INICIO_STORIES + i * passo) / 5) * 5) for i in range(n)})
+
+
+def rotulo(minuto: int) -> str:
+    return f"{minuto // 60:02d}:{minuto % 60:02d}"
+
+
+def horario_da_vez(config: dict, estado: dict) -> str | None:
+    """O horario ("HH:MM") que deve ser publicado agora, ou None."""
     agora = dados.agora_brasil()
-    horas = {int(h) for h in config.get("horarios") or []}
+    agora_min = agora.hour * 60 + agora.minute
+    minutos = set(grade_stories(config))
     teste = config.get("teste") or {}
-    if teste.get("data") == estado.get("data") and teste.get("hora") is not None:
-        horas.add(int(teste["hora"]))  # "story de teste agora", pedido no site (vale so no dia)
-    for hora in sorted(horas):
-        chave = str(hora)
+    if teste.get("data") == estado.get("data"):  # "story de teste agora", pedido no site (vale so no dia)
+        if teste.get("minuto") is not None:
+            minutos.add(int(teste["minuto"]))
+        elif teste.get("hora") is not None:
+            minutos.add(int(teste["hora"]) * 60)
+    for minuto in sorted(minutos):
+        chave = rotulo(minuto)
         if chave in estado["feitos"]:
             continue
-        if hora <= agora.hour < hora + JANELA_H and int(estado["tentativas"].get(chave, 0)) < MAX_TENTATIVAS:
-            return hora
+        if minuto <= agora_min < minuto + JANELA_MIN and int(estado["tentativas"].get(chave, 0)) < MAX_TENTATIVAS:
+            return chave
     return None
 
 
@@ -114,14 +136,77 @@ def _termos_da_curadora() -> list:
         return []
 
 
-def montar_story(evitar: set) -> dict:
-    """Escolhe a oferta, monta a arte e sobe no Cloudinary. Nao publica."""
-    import robo_whatsapp as rw
-    from shopee import numero
+def _subir_arte(arte, nome_arquivo: str) -> str:
     from web import galeria
+
+    caminho = os.path.join(tempfile.gettempdir(), nome_arquivo)
+    arte.save(caminho, quality=92)
+    try:
+        return galeria._upload_cloudinary(caminho, "imagem").get("secure_url", "")
+    finally:
+        os.remove(caminho)
+
+
+def ofertas_ml(evitar: set) -> list:
+    """Ofertas do Mercado Livre da fila do WhatsApp que servem para story (link meli.la da Keiti)."""
+    import robo_whatsapp as rw
+
+    bloqueadas = dados.ler_config().get("palavras_bloqueadas") or []
+    boas = []
+    for item in dados.listar_fila():
+        link = str(item.get("link") or "")
+        if (item.get("loja") != "Mercado Livre" or dados.item_vencido(item) or not item.get("imagem")
+                or not link.startswith("https://") or f"ml:{link}" in evitar
+                or dados.tem_palavra_bloqueada(str(item.get("nome") or ""), bloqueadas)):
+            continue
+        preco = rw._valor_do_texto(item.get("preco"))
+        antigo = rw._valor_do_texto(item.get("preco_antigo"))
+        desconto = round((1 - preco / antigo) * 100) if preco > 0 and antigo > preco else 0
+        if preco <= 0 or desconto < DESCONTO_MINIMO_ML:
+            continue
+        boas.append((item, preco, desconto))
+    boas.sort(key=lambda b: b[2], reverse=True)  # maior desconto primeiro
+    return boas
+
+
+def _story_ml(evitar: set) -> dict | None:
+    import re
+
+    import robo_whatsapp as rw
     from web import stories_dia as sd
 
-    escolhidos = sd.escolher_ofertas(quantidade=1, evitar=evitar, termos=_termos_da_curadora())
+    for item, preco, desconto in ofertas_ml(evitar)[:4]:
+        try:
+            foto = sd._baixar_foto(item["imagem"])
+        except Exception:  # noqa: BLE001 - foto que nao baixa: tenta a proxima
+            continue
+        observacao = str(item.get("observacao") or "")
+        nota = re.search(r"(\d)[.,](\d)", observacao)
+        nome = sd.nome_da_arte(item.get("nome") or "")
+        agora = dados.agora_brasil()
+        arte = sd.montar_arte(foto, nome, preco, desconto, float(f"{nota.group(1)}.{nota.group(2)}") if nota else 0,
+                              rw._vendas_da_observacao(observacao), f"{agora:%d/%m}", chamada=CHAMADA,
+                              loja="Mercado Livre")
+        return {
+            "item_id": f"ml:{item['link']}", "loja": "Mercado Livre", "nome": nome,
+            "titulo": str(item.get("nome") or nome)[:80], "foto": str(item.get("imagem") or ""),
+            "link": str(item["link"]), "arte": _subir_arte(arte, f"especialista-ml-{item.get('id')}.jpg"),
+            "desconto": int(desconto), "preco": sd._preco(preco),
+        }
+    return None
+
+
+def _story_shopee(evitar: set) -> dict:
+    import robo_whatsapp as rw
+    from shopee import numero
+    from web import stories_dia as sd
+
+    try:
+        import espelho
+        garimpo = espelho.candidatas()  # Shopee boa vista em outros grupos (sai com o link da Keiti)
+    except Exception:  # noqa: BLE001
+        garimpo = []
+    escolhidos = sd.escolher_ofertas(quantidade=1, evitar=evitar, termos=_termos_da_curadora(), extras=garimpo)
     if not escolhidos:
         raise RuntimeError("não achei oferta boa com foto de ambiente agora")
     p, foto = escolhidos[0]
@@ -130,26 +215,22 @@ def montar_story(evitar: set) -> dict:
     arte = sd.montar_arte(foto, nome, numero(p.get("priceMin")), numero(p.get("priceDiscountRate")),
                           numero(p.get("ratingStar")), numero(p.get("sales")), f"{agora:%d/%m}",
                           chamada=CHAMADA)
-    caminho = os.path.join(tempfile.gettempdir(), f"especialista-{p.get('itemId')}.jpg")
-    arte.save(caminho, quality=92)
-    try:
-        enviado = galeria._upload_cloudinary(caminho, "imagem")
-    finally:
-        os.remove(caminho)
-    link = rw.link_afiliado_shopee(p) or str(p.get("offerLink") or "")
     return {
-        "item_id": str(p.get("itemId")),
-        "nome": nome,
-        "titulo": str(p.get("productName") or nome)[:80],
-        "foto": str(p.get("imageUrl") or ""),
-        "link": link,
-        "arte": enviado.get("secure_url", ""),
-        "desconto": int(numero(p.get("priceDiscountRate"))),
-        "preco": sd._preco(numero(p.get("priceMin"))),
+        "item_id": str(p.get("itemId")), "loja": "Shopee", "nome": nome,
+        "titulo": str(p.get("productName") or nome)[:80], "foto": str(p.get("imageUrl") or ""),
+        "link": rw.link_afiliado_shopee(p) or str(p.get("offerLink") or ""),
+        "arte": _subir_arte(arte, f"especialista-{p.get('itemId')}.jpg"),
+        "desconto": int(numero(p.get("priceDiscountRate"))), "preco": sd._preco(numero(p.get("priceMin"))),
     }
 
 
-def publicar_story_do_horario(hora: int) -> dict:
+def montar_story(evitar: set) -> dict:
+    """Escolhe a oferta (Mercado Livre da fila primeiro, senao Shopee), monta a arte e sobe
+    no Cloudinary. Nao publica."""
+    return _story_ml(evitar) or _story_shopee(evitar)
+
+
+def publicar_story_do_horario(hora: str) -> dict:
     import robo_instagram as ri
     from web.instagram_publish import publicar_story
 
@@ -159,7 +240,7 @@ def publicar_story_do_horario(hora: int) -> dict:
         raise RuntimeError("faltou o link de afiliada ou a arte")
     media_id = publicar_story(story["arte"])
     produtos = [{"titulo": story["titulo"], "foto": story["foto"] or story["arte"], "link": story["link"]}]
-    ri.ligar_story(media_id, f"Especialista {hora}h: {story['nome']}", produtos)
+    ri.ligar_story(media_id, f"Especialista {hora}: {story['nome']}", produtos)
     usados[story["item_id"]] = time.time()
     dados._gravar_json(CHAVE_USADOS, usados)
     story["media_id"] = media_id
@@ -282,12 +363,12 @@ def _rodar_stories() -> str:
         hora = horario_da_vez(config, estado)
         if hora is None:
             return "nada para agora"
-        chave = str(hora)
+        chave = hora
         motivo_trava = _robo_do_quero_ok()
         if motivo_trava:
             estado["feitos"][chave] = {"pulado": motivo_trava}
             dados._gravar_json(CHAVE_ESTADO, estado)
-            _diario(f"Não publiquei o story das {hora}h",
+            _diario(f"Não publiquei o story das {hora}",
                     f"Trava de segurança: {motivo_trava}. Story com 'responde QUERO' sem resposta queima a confiança.")
             return f"pulado: {motivo_trava}"
 
@@ -296,10 +377,10 @@ def _rodar_stories() -> str:
         try:
             story = publicar_story_do_horario(hora)
         except Exception as erro:  # noqa: BLE001
-            estado["ultimo_erro"] = f"{hora}h: {str(erro)[:150]}"
+            estado["ultimo_erro"] = f"{hora} · {str(erro)[:150]}"
             dados._gravar_json(CHAVE_ESTADO, estado)
             if int(estado["tentativas"][chave]) >= MAX_TENTATIVAS:
-                _diario(f"Não consegui publicar o story das {hora}h", f"Tentei {MAX_TENTATIVAS} vezes: {erro}")
+                _diario(f"Não consegui publicar o story das {hora}", f"Tentei {MAX_TENTATIVAS} vezes: {erro}")
             return f"erro: {erro}"
 
         estado["feitos"][chave] = {"media_id": story["media_id"], "nome": story["nome"],
@@ -307,7 +388,7 @@ def _rodar_stories() -> str:
                                    "quando": f"{dados.agora_brasil():%H:%M}"}
         estado.pop("ultimo_erro", None)  # deu certo: o aviso antigo sai do cartao
         dados._gravar_json(CHAVE_ESTADO, estado)
-        _diario(f"Publiquei o story das {hora}h: {story['nome']}",
+        _diario(f"Publiquei o story das {hora}: {story['nome']} ({story['loja']})",
                 f"-{story['desconto']}% OFF, a partir de R$ {story['preco']}. "
                 f"Ligado ao robô do QUERO. Arte: {story['arte']}")
         return f"publicado {story['media_id']}"

@@ -333,7 +333,9 @@ def _status_escritorio():
         e_config, e_estado = {}, {"feitos": {}}
     feitos = e_estado.get("feitos") or {}
     publicados = [f for f in feitos.values() if f.get("media_id")]
-    horarios = ", ".join(f"{h}h" for h in e_config.get("horarios") or [])
+    grade = esp_ig.grade_stories(e_config) if e_config else []
+    horarios = (f"{len(grade)} por dia, das {esp_ig.rotulo(grade[0])} às {esp_ig.rotulo(grade[-1])}"
+                if grade else "")
     if not e_config.get("ativo"):
         e_estado_s, e_fala = "dormindo", "Desligada (ligue em Robô do Instagram)"
     elif any(f.get("pulado") for f in feitos.values()):
@@ -342,10 +344,12 @@ def _status_escritorio():
         e_estado_s, e_fala = "problema", "Não consegui publicar"
     else:
         e_estado_s, e_fala = "trabalhando", f"{len(publicados)} story(s) hoje"
-    e_linhas = [f"Stories automáticos às {horarios or '—'} ({'ligada' if e_config.get('ativo') else 'desligada'})"]
-    for hora, f in sorted(feitos.items(), key=lambda kv: int(kv[0])):
-        e_linhas.append(f"{hora}h: " + (f"publicado às {f.get('quando')} · {f.get('nome')}" if f.get("media_id")
-                                       else f"pulado: {f.get('pulado')}"))
+    e_linhas = [f"Stories automáticos: {horarios or '—'} ({'ligada' if e_config.get('ativo') else 'desligada'})"]
+    # chaves: "08:45" (stories), "carrossel" e, de dias antigos, "10"/"15": ordena como texto
+    for hora, f in sorted(feitos.items(), key=lambda kv: str(kv[0]).zfill(5)):
+        rotulo = "Carrossel" if hora == "carrossel" else hora
+        e_linhas.append(f"{rotulo}: " + (f"publicado às {f.get('quando')} · {f.get('nome')}" if f.get("media_id")
+                                        else f"pulado: {f.get('pulado')}"))
     if e_estado.get("ultimo_erro"):
         e_linhas.append(f"⚠️ Último erro: {e_estado['ultimo_erro']}")
     e_linhas.append("Carrossel das 19h (Canva) e relatório de domingo: em montagem.")
@@ -1627,7 +1631,10 @@ def instagram_robo():
     try:
         import especialista_ig
 
-        especialista = {**especialista_ig.ler_config(), "estado": especialista_ig.ler_estado()}
+        e_cfg = especialista_ig.ler_config()
+        grade = especialista_ig.grade_stories(e_cfg)
+        especialista = {**e_cfg, "estado": especialista_ig.ler_estado(), "total_stories": len(grade),
+                        "primeiro": especialista_ig.rotulo(grade[0]), "ultimo": especialista_ig.rotulo(grade[-1])}
     except Exception:  # noqa: BLE001
         especialista = {}
     return render_template("instagram_robo.html", config=config, log=log, execucao=execucao,
@@ -1754,8 +1761,9 @@ def instagram_especialista_teste():
     import whatsapp_dados as dados
 
     agora = dados.agora_brasil()
-    especialista_ig.salvar_config({"ativo": True, "teste": {"data": f"{agora:%Y-%m-%d}", "hora": agora.hour}})
-    flash(f"🧪 Story de teste pedido para as {agora.hour}h: a Especialista publica na próxima rodada "
+    minuto = agora.hour * 60 + agora.minute
+    especialista_ig.salvar_config({"ativo": True, "teste": {"data": f"{agora:%Y-%m-%d}", "minuto": minuto}})
+    flash(f"🧪 Story de teste pedido para as {especialista_ig.rotulo(minuto)}: a Especialista publica na próxima rodada "
           "do robô (em até 10 minutos). Recarregue esta página depois para ver o resultado.")
     return redirect(url_for("instagram_robo"))
 
