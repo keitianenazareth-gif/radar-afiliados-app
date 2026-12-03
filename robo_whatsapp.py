@@ -68,7 +68,17 @@ DESCONTO_MINIMO = 30   # % (o mesmo do Mercado Livre e da Amazon)
 # agendamento do Railway/GitHub nem pelo "Enviar agora" da pagina).
 # Para voltar: trocar para False, fazer commit e push.
 ROBO_PARADO = False
-PRECO_MAXIMO = 100     # R$ (o grupo compra mais coisa barata)
+PRECO_MAXIMO = 250     # R$ (era 100; em 03/12 a Keiti pediu produtos mais legais, nao so baratinhos)
+# Buscas de "produto legal" (desejo, presente, tecnologia de casa): 2 sorteadas entram em toda rodada.
+PRODUTOS_LEGAIS = [
+    "fone bluetooth", "caixa de som bluetooth", "smartwatch", "mini projetor", "luminaria led",
+    "fita led", "umidificador", "aspirador portatil", "mop giratorio", "panela eletrica", "mixer",
+    "cafeteira", "garrafa termica", "mochila feminina", "relogio feminino", "bolsa feminina",
+    "escova secadora", "chapinha", "kit maquiagem", "organizador acrilico", "suporte notebook",
+    "ring light", "carregador portatil", "massageador", "tapete sala", "cortina blackout",
+    "jogo de panelas", "luminaria de mesa", "mala de viagem", "kit churrasco",
+]
+COTA_ML = 4            # ofertas do Mercado Livre (fila + reserva) em cada rodada; a Shopee completa
 PRECO_MINIMO = 5       # R$ (abaixo disso costuma ser so a variacao mais barata do anuncio)
 # Se o GitHub atrasar, o lote ainda sai ate esse tanto de horas depois do horario.
 CATEGORIAS_POR_LOTE = 5
@@ -221,7 +231,10 @@ def escolher_ofertas_shopee(quantidade: int, ja_usados: set, config: dict,
     import curadoria
 
     # A Curadora escolhe 3 buscas em alta (vendas do Clube, datas, ML) + 2 da lista fixa.
-    categorias = categorias or curadoria.categorias_da_rodada(config.get("categorias") or [""])
+    if not categorias:
+        # 3 em alta da Curadora + 1 fixa + 2 "produtos legais" sorteados
+        categorias = curadoria.categorias_da_rodada(config.get("categorias") or [""])[:4]
+        categorias += random.sample(PRODUTOS_LEGAIS, 2)
     try:
         em_alta = set(curadoria.escolha_do_dia().get("termos") or [])
     except Exception:
@@ -599,6 +612,22 @@ def montar_lote(config: dict, gerar_links: bool = True, quantidade: int = 0,
             tipos_rodada.add(tipo)
             da_fila.append(item)
         da_fila = da_fila[:quantidade]
+        # Cota do Mercado Livre: se a fila trouxe pouco ML, a reserva completa ate COTA_ML
+        # (antes a reserva so saia quando a Shopee nao completava a rodada, e quase nunca saia).
+        if not tema:
+            ml = sum(1 for i in da_fila if i.get("loja") == "Mercado Livre")
+            ids = {i.get("id") for i in da_fila}
+            for item in dados.reserva_para_envio():
+                if ml >= COTA_ML or len(da_fila) >= quantidade:
+                    break
+                tipo = dados.tipo_do_produto(str(item.get("nome") or ""))
+                if (item.get("loja") != "Mercado Livre" or item.get("id") in ids
+                        or (tipo and (tipo in tipos_rodada or tipo in tipos_hoje))):
+                    continue
+                tipos_rodada.add(tipo)
+                ids.add(item.get("id"))
+                da_fila.append(item)
+                ml += 1
     else:
         da_fila = na_fila[: min(por_lote, int(config.get("fila_por_lote") or 0))]
 
@@ -622,11 +651,12 @@ def montar_lote(config: dict, gerar_links: bool = True, quantidade: int = 0,
             tipos |= dados.tipos_de_hoje()
             tipos.discard("")
             da_reserva = []
+            ja_na_rodada = {i.get("id") for i in da_fila}
             for item in dados.reserva_para_envio():
                 if len(da_reserva) >= faltam:
                     break
                 tipo = dados.tipo_do_produto(str(item.get("nome") or ""))
-                if tipo and tipo in tipos:
+                if item.get("id") in ja_na_rodada or (tipo and tipo in tipos):
                     continue
                 tipos.add(tipo)
                 da_reserva.append(item)

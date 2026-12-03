@@ -1,7 +1,7 @@
 # Tarefa agendada: ofertas do Mercado Livre para a fila do WhatsApp
 
 Roda no notebook da Keiti (app do Claude aberto + Chrome logado no Mercado
-Livre, extensão Claude in Chrome conectada). Roda às 6h30, 10h30 e 18h30 e
+Livre, extensão Claude in Chrome conectada). Roda às 6h30, 9h30, 12h30, 15h30 e 18h30 e
 coloca ofertas na fila da página /whatsapp; o robô manda a fila nas rodadas (de hora em hora, das 7h às 21h), completando com a Shopee.
 
 **O que colocar depende do horário da execução:**
@@ -9,12 +9,15 @@ coloca ofertas na fila da página /whatsapp; o robô manda a fila nas rodadas (d
 | Execução | Mercado Livre | Amazon | Cupons | Saem no grupo |
 |---|---|---|---|---|
 | Antes das 9h (6h30) | 5 do Ofertaço | nenhuma | até 5 | na rodada das 7h |
-| Das 9h às 16h (10h30) | 5 do painel | 2 | nenhum | na rodada das 11h em diante |
+| 9h30 | 5 do painel | 2 | nenhum | na rodada das 10h em diante |
+| 12h30 | 5 do painel | 2 | nenhum | na rodada das 13h em diante |
+| 15h30 | 5 do painel | 2 | nenhum | na rodada das 16h em diante |
 | Depois das 16h (18h30) | 3 do painel + 2 do Ofertaço | 2 | nenhum | na rodada das 19h em diante |
 
-Além disso, **toda execução coloca até 8 ofertas de RESERVA do painel de
-afiliados** (passo 2b). A reserva não sai sozinha: o robô só usa quando a
-Shopee não completa a rodada, e o que sobrar vence às 21h do mesmo dia.
+Além disso, **toda execução coloca até 10 ofertas de RESERVA do painel de
+afiliados** (passo 2b). Desde 03/12 o robô põe até 4 do Mercado Livre em
+TODA rodada do grupo (a Keiti pediu mais ML): primeiro as da fila, depois
+completa com a reserva. O que sobrar da reserva vence às 21h do mesmo dia.
 
 Colocar mais que isso faria a oferta esperar na fila e vencer. O Mercado Livre
 é o foco porque paga melhor que as outras lojas. Na execução das 6h30, pular o
@@ -52,11 +55,11 @@ Pasta do projeto: `C:\Users\keiti\Desktop\radar-afiliados-projeto`
      `"vale_ate_hora": "12:00"` e `"prioridade": true` no arquivo. `BLACK
      FRIDAY` e `OFERTA IMPERDÍVEL` valem em qualquer horário.
 
-   **2b. Reserva (toda execução, até 8):** mais ofertas do **painel de
+   **2b. Reserva (toda execução, até 10):** mais ofertas do **painel de
    afiliados** (Ganhos extras), nunca do Ofertaço (ele vence rápido), diferentes
    das 5 escolhidas acima e entre si (nada do mesmo tipo). As mesmas regras
    abaixo valem. No arquivo, cada uma leva `"reserva": true` (o `fila_ml.py`
-   coloca o prazo das 21h sozinho). Se não houver 8 boas, colocar menos.
+   coloca o prazo das 21h sozinho). Se não houver 10 boas, colocar menos.
 
    **2c. Garimpo de outros grupos (toda execução, até 4):** rodar
    `.\.venv312\Scripts\python.exe espelho_ml.py`. Ele lista ofertas do
@@ -72,7 +75,7 @@ Pasta do projeto: `C:\Users\keiti\Desktop\radar-afiliados-projeto`
    abrir, seguir sem elas.
 
    Se não houver 5 que passem nas regras, colocar menos em vez de baixar o
-   critério: às 10h30 e às 18h30 a Shopee completa; às 6h30 sai menos oferta de
+   critério: nas execuções da tarde a Shopee completa; às 6h30 sai menos oferta de
    manhã. Comissão mínima de 8%.
 
 
@@ -80,15 +83,22 @@ Pasta do projeto: `C:\Users\keiti\Desktop\radar-afiliados-projeto`
    - desconto real de pelo menos 30% (campo `desconto`, já calculado sobre o
      preço que vale para todo mundo, não sobre o do Pix);
    - nota >= 4,5 e pelo menos 100 vendidos;
-   - preço até R$ 300, preferindo até R$ 100 (o grupo compra mais coisa barata);
-   - teste da amiga: seria útil e fácil de explicar para uma amiga? Preferir
-     casa, cozinha, limpeza, beleza, moda e infantil;
+   - preço até R$ 600. Desde 03/12 a Keiti quer **produtos legais, não só
+     baratinhos**: em cada execução, pelo menos metade deve ser "produto de
+     desejo" entre R$ 60 e R$ 400 (fone/caixa de som bluetooth, smartwatch,
+     air fryer, cafeteira, mixer, aspirador, escova secadora, chapinha,
+     mala, mochila, luminária, organizadores bonitos, jogo de panelas,
+     perfume conhecido). O resto pode ser coisa do dia a dia mais barata;
+   - teste da amiga: seria útil e fácil de explicar para uma amiga? Dá vontade
+     de ter? Preferir casa, cozinha, eletroportáteis, beleza, moda, tecnologia
+     do dia a dia e infantil;
    - variar categorias: nunca 2 produtos do mesmo tipo na mesma execução, mesmo de
      marcas ou lojas diferentes. O grupo recebe até 3 do mesmo tipo por dia (acima
      disso o site recusa; nesse caso, trocar por outro que passe nas regras);
    - NÃO ESCOLHER, mesmo com comissão alta: suplementos (creatina, whey,
      pré-treino), ferramentas (parafusadeira, furadeira), games/consoles, gift
-     cards, celulares/iPhone, eletrodoméstico caro, produto adulto, armas,
+     cards, celulares/iPhone, eletrodoméstico grande (geladeira, fogão,
+     máquina de lavar, TV; eletroportátil até R$ 600 pode), produto adulto, armas,
      remédio, material hospitalar, hormônios, bebida alcoólica, cigarro/vape,
      peças de carro/moto e equipamento profissional.
 
