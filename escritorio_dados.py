@@ -85,6 +85,16 @@ def desfazer(item_id: str) -> dict:
         import especialista_ig
 
         especialista_ig.salvar_config({"ativo": False})
+    elif tipo == "especialista_carrossel":
+        # A Meta nao deixa robo apagar post: a Keiti apaga no app. Aqui o robo do QUERO
+        # para de responder nesse post e o carrossel automatico fica desligado.
+        import especialista_ig
+        import robo_instagram
+
+        especialista_ig.salvar_config({"carrossel_ativo": False})
+        posts = dict(robo_instagram.ler_config().get("posts") or {})
+        posts.pop(str(volta.get("codigo") or ""), None)
+        robo_instagram.salvar_config({"posts": posts})
     else:
         raise ValueError("Essa decisao nao tem como ser desfeita automaticamente.")
     item["desfeito"] = dados.agora_brasil().strftime("%d/%m %H:%M")

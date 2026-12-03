@@ -1714,6 +1714,24 @@ def _webhook_trabalhar():
         _WEBHOOK["trava"].release()
 
 
+@app.route("/instagram-robo/especialista/carrossel", methods=["POST"])
+def instagram_especialista_carrossel():
+    """Liga/desliga o carrossel das 19h, ou pede 1 carrossel de teste agora."""
+    import especialista_ig
+    import whatsapp_dados as dados
+
+    if request.form.get("teste") == "1":
+        agora = dados.agora_brasil()
+        especialista_ig.salvar_config({"teste_carrossel": {"data": f"{agora:%Y-%m-%d}", "hora": agora.hour}})
+        flash("🧪 Carrossel de teste pedido: a Especialista publica no feed na próxima rodada do robô "
+              "(em até 10 minutos; montar e conferir as fotos leva alguns minutos). Conta como o post do dia.")
+    else:
+        ativo = request.form.get("ativo") == "1"
+        especialista_ig.salvar_config({"carrossel_ativo": ativo})
+        flash("✅ Carrossel das 19h ligado." if ativo else "⏸ Carrossel das 19h desligado.")
+    return redirect(url_for("instagram_robo"))
+
+
 @app.route("/instagram-robo/especialista/teste", methods=["POST"])
 def instagram_especialista_teste():
     """Pede 1 story de teste: o Railway publica na proxima rodada (ate 10 min)."""

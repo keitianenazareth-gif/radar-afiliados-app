@@ -62,9 +62,14 @@
                     {% for h in especialista.horarios %}{{ h }}h{% if not loop.last %} e {% endif %}{% endfor %},
                     com "responde QUERO" e o robô mandando o link no Direct. Tudo vai para o Diário do Escritório.
                 </p>
+                <p class="linhas-info" style="margin:4px 0 0">
+                    🖼️ Carrossel no feed às {{ especialista.carrossel_hora }}h:
+                    <strong>{{ 'ligado' if especialista.carrossel_ativo else 'desligado' }}</strong>
+                    (6 produtos do tema em alta, sem preço, ligado ao robô do QUERO)
+                </p>
                 {% for hora, f in (especialista.estado.feitos or {}).items() %}
                 <p class="linhas-info" style="margin:4px 0 0">
-                    {{ hora }}h:
+                    {{ 'Carrossel' if hora == 'carrossel' else hora ~ 'h' }}:
                     {% if f.media_id %}publicado às {{ f.quando }} · {{ f.nome }}
                     {% if f.arte %}· <a class="link-pequeno" href="{{ f.arte }}" target="_blank">ver arte</a>{% endif %}
                     {% else %}pulado ({{ f.pulado }}){% endif %}
@@ -77,6 +82,19 @@
                       style="margin-top:8px"
                       onsubmit="return confirm('Publicar 1 story de teste de verdade no Instagram, na próxima rodada (até 10 min)?');">
                     <button type="submit" class="botao botao-secundario">🧪 STORY DE TESTE AGORA</button>
+                </form>
+                <form action="{{ url_for('instagram_especialista_carrossel') }}" method="post" class="inline"
+                      style="margin-top:8px"
+                      onsubmit="return confirm('Publicar 1 carrossel de teste de verdade no feed, na próxima rodada (até 10 min)? Conta como o post do dia.');">
+                    <input type="hidden" name="teste" value="1">
+                    <button type="submit" class="botao botao-secundario">🧪 CARROSSEL DE TESTE AGORA</button>
+                </form>
+                <form action="{{ url_for('instagram_especialista_carrossel') }}" method="post" class="inline"
+                      style="margin-top:8px">
+                    <input type="hidden" name="ativo" value="{{ '0' if especialista.carrossel_ativo else '1' }}">
+                    <button type="submit" class="botao botao-secundario">
+                        {{ '⏸ DESLIGAR CARROSSEL' if especialista.carrossel_ativo else '▶ LIGAR CARROSSEL' }}
+                    </button>
                 </form>
             </div>
             <form action="{{ url_for('instagram_especialista_ligar') }}" method="post" class="inline">
