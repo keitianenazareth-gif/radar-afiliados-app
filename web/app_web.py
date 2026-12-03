@@ -306,6 +306,7 @@ def _status_escritorio():
         linhas_espelho.append(
             f"Espelho hoje: {esp.get('mensagens', 0)} mensagens lidas em {esp.get('grupos', 0)} grupos · "
             f"{esp.get('shopee_boas', 0)} boas da Shopee (vão com o seu link) · "
+            f"{esp.get('amazon_fila', 0)} da Amazon na reserva (com a sua tag) · "
             f"{esp.get('shopee_fracas', 0)} fracas descartadas · última leitura {esp.get('ultima', '—')}")
         linhas_espelho += [f"⚠️ Espelho: {e}" for e in esp.get("erros") or []]
     else:
@@ -1275,6 +1276,20 @@ def whatsapp_enviar_agora():
     flash("🚀 Enviando o lote agora. Tem uma pausa entre as mensagens, então leva "
           "alguns minutos. Atualize a página para ver no histórico.")
     return redirect(url_for("whatsapp"))
+
+
+@app.route("/espelho/ml.json")
+def espelho_ml_json():
+    """Ofertas do Mercado Livre vistas em outros grupos (ate 4h), para a tarefa
+    do notebook gerar o meli.la da Keiti. Protegida pelo login do site."""
+    import espelho
+
+    try:
+        itens = espelho.ml_para_tarefa()
+    except Exception as erro:  # noqa: BLE001
+        return jsonify({"ok": False, "erro": str(erro), "ofertas": []})
+    return jsonify({"ok": True, "ofertas": [
+        {"link": i.get("link"), "texto": i.get("texto"), "quando": i.get("quando")} for i in itens]})
 
 
 @app.route("/whatsapp/fila/adicionar", methods=["POST"])

@@ -10,8 +10,14 @@ A cada 10 minutos (junto com o robo, no Railway):
     - Shopee: descobre o produto, confere filtros e nota da Curadora e, se for
       boa, guarda como candidata. Na rodada, ela entra junto com as buscas
       e sai com o LINK DA KEITI (o robo gera o link de afiliada dela);
-    - Amazon, Mercado Livre, Shein, Temu, Magalu: vao para a lista
-      "para converter" do Escritorio (nao tem troca automatica de link).
+    - Amazon: abre o link curto, acha o codigo do produto (ASIN), TIRA a tag
+      de quem postou e poe a tag da Keiti. Entra na fila do WhatsApp como
+      RESERVA (so sai se a Shopee nao completar a rodada), sem preco/foto
+      (regra da Amazon), vale 3h e no maximo AMAZON_POR_DIA por dia;
+    - Mercado Livre: vai para a lista "para converter"; a tarefa agendada do
+      notebook (tarefa_ml) pega as recentes pelo site e gera o meli.la dela;
+    - Shein, Temu, Magalu (e Amazon sem ASIN/sem tag): lista "para converter"
+      do Escritorio, para a Keiti trocar na mao.
 
 Nada sai com o link de outra pessoa.
 
@@ -22,6 +28,7 @@ Upstash:
     espelho:candidatas   [{"quando", "grupo", "produto": {...}}]   (vale 24h)
     espelho:converter    [{"quando", "loja", "link", "texto", "grupo"}] (vale 48h)
     espelho:resumo       numeros do dia para o Escritorio
+    espelho:amazon_dia   {"data", "asins": [...]}  (Amazon que ja entrou hoje)
 """
 
 from __future__ import annotations
@@ -46,6 +53,13 @@ MENSAGENS_POR_GRUPO = 40
 MAX_LINKS_POR_EXECUCAO = 30
 TEMPO_MAXIMO_S = 4 * 60            # nao pode atrasar a rodada
 MAX_CONVERTER = 40
+CHAVE_AMAZON_DIA = "espelho:amazon_dia"
+AMAZON_POR_DIA = 6
+VALIDADE_AMAZON_S = 3 * 3600       # a partir da mensagem do outro grupo
+ML_PARA_TAREFA_S = 4 * 3600        # a tarefa do notebook so converte ML com ate 4h
+_ASIN = re.compile(r"/(?:dp|gp/product|gp/aw/d|exec/obidos/asin)/([A-Z0-9]{10})(?:[/?#]|$)"
+                   r"|amazon\.[a-z.]+/(B0[A-Z0-9]{8})(?:[/?#]|$)", re.I)
+_PRECO = re.compile(r"r\$|\d+[.,]\d{2}|%|cupom|frete|link|compre|clique|oferta|promo", re.I)
 
 _URL = re.compile(r"https?://[^\s<>\"'*]+", re.I)
 LOJAS = [
@@ -115,6 +129,83 @@ def produto_shopee(shop_id: str, item_id: str) -> dict | None:
     return None
 
 
+# ------------------------------------------------------------------ Amazon
+
+def asin_amazon(link: str) -> str:
+    """Codigo do produto (ASIN) de um link da Amazon; abre o link curto se precisar."""
+    m = _ASIN.search(link)
+    if m:
+        return (m.group(1) or m.group(2)).upper()
+    if not any(d in link.lower() for d in ("amzn.to", "a.co/", "amzn.")):
+        return ""
+    try:
+        # so seguimos os redirecionamentos: a pagina final nem e' baixada
+        resp = requests.get(link, allow_redirects=True, timeout=12, stream=True,
+                            headers={"User-Agent": "Mozilla/5.0 (Linux; Android 13)"})
+        resp.close()
+        urls = [r.headers.get("Location", "") for r in resp.history] + [resp.url]
+    except requests.RequestException:
+        return ""
+    for url in urls:
+        m = _ASIN.search(url or "")
+        if m:
+            return (m.group(1) or m.group(2)).upper()
+    return ""
+
+
+def link_amazon_da_keiti(asin: str, tag: str) -> str:
+    """Link limpo do produto com a tag da Keiti (nada da tag/rastreio de quem postou)."""
+    return f"https://www.amazon.com.br/dp/{asin}?tag={tag.strip()}"
+
+
+def nome_da_mensagem(texto: str) -> str:
+    """Primeira linha da mensagem que parece nome de produto (sem link, preco ou chamada)."""
+    for linha in texto.splitlines():
+        limpa = re.sub(r"[^\w\s.,/+()%-]", " ", linha, flags=re.UNICODE)
+        limpa = re.sub(r"\s+", " ", limpa).strip(" -.")
+        if not limpa or _URL.search(linha) or len(limpa.split()) < 3:
+            continue
+        if _PRECO.search(limpa) and len(limpa.split()) < 6:
+            continue
+        if limpa.isupper() and len(limpa.split()) < 5:  # "OFERTA RELAMPAGO", "BAIXOU"
+            continue
+        return limpa[:100]
+    return ""
+
+
+def _amazon_do_dia() -> dict:
+    hoje = dados.agora_brasil().strftime("%Y-%m-%d")
+    salvo = dados._ler_json(CHAVE_AMAZON_DIA, {})
+    return salvo if salvo.get("data") == hoje else {"data": hoje, "asins": []}
+
+
+def amazon_para_fila(link: str, texto: str, quando_msg: float, tag: str, bloqueadas: list,
+                     do_dia: dict) -> str:
+    """Tenta por a oferta da Amazon na fila com o link da Keiti.
+    Devolve "fila" (entrou), "pular" (repetida/limite/bloqueada) ou "converter" (nao deu para trocar)."""
+    if not tag.strip():
+        return "converter"
+    asin = asin_amazon(link)
+    nome = nome_da_mensagem(texto)
+    if not asin or not nome:
+        return "converter"
+    if asin in do_dia["asins"] or len(do_dia["asins"]) >= AMAZON_POR_DIA:
+        return "pular"
+    if any(asin in str(i.get("link") or "") for i in dados.listar_fila()):
+        return "pular"
+    if dados.tem_palavra_bloqueada(nome, bloqueadas) or dados.produto_repetido(nome):
+        return "pular"
+    vale_ate = min(quando_msg + VALIDADE_AMAZON_S,
+                   dados.agora_brasil().replace(hour=21, minute=0, second=0).timestamp())
+    if vale_ate <= time.time() + 600:  # nem da tempo de sair
+        return "pular"
+    dados.adicionar_na_fila("Amazon", link_amazon_da_keiti(asin, tag), nome, vale_ate=vale_ate,
+                            vale_ate_texto=time.strftime("%H:%M", time.gmtime(vale_ate - 3 * 3600)),
+                            reserva=True)
+    do_dia["asins"].append(asin)
+    return "fila"
+
+
 # ------------------------------------------------------------------ Evolution
 
 def grupos_fonte() -> list:
@@ -168,7 +259,7 @@ def coletar() -> dict:
 
     inicio = time.time()
     resumo = {"grupos": 0, "mensagens": 0, "links": 0, "shopee_boas": 0, "shopee_fracas": 0,
-              "converter": 0, "erros": []}
+              "converter": 0, "amazon_fila": 0, "erros": []}
     if robo.conexao_configurada():
         resumo["erros"].append("WhatsApp nao configurado aqui.")
         return resumo
@@ -189,6 +280,8 @@ def coletar() -> dict:
     except Exception:
         em_alta = []
     historico = dados.ids_recentes(dados.ler_historico())
+    tag_amazon = str(config.get("amazon_tag") or "")
+    amazon_dia = _amazon_do_dia()
 
     links_vistos, candidatas, converter = set(), [], []
     for grupo in grupos:
@@ -233,6 +326,16 @@ def coletar() -> dict:
                     else:
                         resumo["shopee_fracas"] += 1
                 else:
+                    if loja == "Amazon":
+                        try:
+                            destino = amazon_para_fila(link, texto, quando, tag_amazon, bloqueadas, amazon_dia)
+                        except Exception as erro:  # noqa: BLE001 - na duvida, vai para a lista manual
+                            resumo["erros"].append(f"Amazon: {erro}")
+                            destino = "converter"
+                        if destino == "fila":
+                            resumo["amazon_fila"] += 1
+                        if destino != "converter":
+                            continue
                     primeira_linha = next((l.strip(" *_~") for l in texto.splitlines() if l.strip(" *_~")), "")
                     converter.append({"quando": time.time(), "loja": loja, "link": link,
                                       "texto": primeira_linha[:120], "grupo": grupo.get("nome")})
@@ -241,6 +344,8 @@ def coletar() -> dict:
 
     dados._gravar_json(CHAVE_ULTIMO, ultimo)
     dados._gravar_json(CHAVE_ULTIMO + "_leitura", lidos)
+    if resumo["amazon_fila"]:
+        dados._gravar_json(CHAVE_AMAZON_DIA, amazon_dia)
     if candidatas:
         _guardar_lista(CHAVE_CANDIDATAS, candidatas, VALIDADE_CANDIDATA_S, "item")
     if converter:
@@ -248,7 +353,8 @@ def coletar() -> dict:
                                              MAX_CONVERTER)
     _somar_resumo(resumo)
     print(f"Espelho: {resumo['grupos']} grupos, {resumo['mensagens']} mensagens novas, "
-          f"{resumo['shopee_boas']} boas da Shopee, {resumo['converter']} para converter.")
+          f"{resumo['shopee_boas']} boas da Shopee, {resumo['amazon_fila']} da Amazon na fila (reserva), "
+          f"{resumo['converter']} para converter.")
     return resumo
 
 
@@ -256,8 +362,9 @@ def _somar_resumo(resumo: dict) -> None:
     hoje = dados.agora_brasil().strftime("%Y-%m-%d")
     total = dados._ler_json(CHAVE_RESUMO, {})
     if total.get("data") != hoje:
-        total = {"data": hoje, "mensagens": 0, "shopee_boas": 0, "shopee_fracas": 0, "converter": 0}
-    for campo in ("mensagens", "shopee_boas", "shopee_fracas", "converter"):
+        total = {"data": hoje, "mensagens": 0, "shopee_boas": 0, "shopee_fracas": 0, "converter": 0,
+                 "amazon_fila": 0}
+    for campo in ("mensagens", "shopee_boas", "shopee_fracas", "converter", "amazon_fila"):
         total[campo] = int(total.get(campo) or 0) + int(resumo.get(campo) or 0)
     total["grupos"] = resumo.get("grupos", 0)
     total["ultima"] = dados.agora_brasil().strftime("%H:%M")
@@ -281,6 +388,13 @@ def para_converter() -> list:
     agora = time.time()
     return [i for i in dados._ler_json(CHAVE_CONVERTER, [])
             if agora - float(i.get("quando") or 0) < VALIDADE_CONVERTER_S]
+
+
+def ml_para_tarefa() -> list:
+    """Ofertas do Mercado Livre de outros grupos, recentes, para a tarefa do notebook converter."""
+    agora = time.time()
+    return [i for i in para_converter()
+            if i.get("loja") == "Mercado Livre" and agora - float(i.get("quando") or 0) < ML_PARA_TAREFA_S]
 
 
 def ler_resumo() -> dict:

@@ -58,6 +58,19 @@ Pasta do projeto: `C:\Users\keiti\Desktop\radar-afiliados-projeto`
    abaixo valem. No arquivo, cada uma leva `"reserva": true` (o `fila_ml.py`
    coloca o prazo das 21h sozinho). Se não houver 8 boas, colocar menos.
 
+   **2c. Garimpo de outros grupos (toda execução, até 4):** rodar
+   `.\.venv312\Scripts\python.exe espelho_ml.py`. Ele lista ofertas do
+   Mercado Livre que o espelho viu nos outros grupos do chip nas últimas 4h
+   (texto da mensagem + link de QUEM POSTOU). Para cada uma, abrir o link no
+   Chrome e esperar a página do produto carregar: usar a URL final (página do
+   produto em mercadolivre.com.br) como `produto_url` no passo 3, junto com as
+   outras, e ler da página nome, preço, preço antigo, foto, nota e vendidos.
+   Valem as MESMAS regras abaixo (desconto, nota, preço, categorias proibidas,
+   nada do mesmo tipo). No arquivo, cada uma leva `"reserva": true`.
+   **Nunca** colocar no arquivo o link de quem postou: só o `meli.la` gerado
+   no passo 3 com a etiqueta da Keiti. Se a lista vier vazia ou a página não
+   abrir, seguir sem elas.
+
    Se não houver 5 que passem nas regras, colocar menos em vez de baixar o
    critério: às 10h30 e às 18h30 a Shopee completa; às 6h30 sai menos oferta de
    manhã. Comissão mínima de 8%.
