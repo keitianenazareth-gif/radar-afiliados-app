@@ -12,6 +12,7 @@ import re
 import sys
 import tempfile
 import threading
+import time
 import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -1282,6 +1283,30 @@ def whatsapp_enviar_agora():
     return redirect(url_for("whatsapp"))
 
 
+@app.route("/especialista/referencias", methods=["POST"])
+def especialista_referencias():
+    """Recebe da tarefa diaria (Chrome da Keiti) os produtos que bombaram em perfis grandes
+    de achadinhos. Viram as primeiras buscas da Especialista. Protegida pelo login do site."""
+    import especialista_ig
+    import whatsapp_dados as dados
+
+    corpo = request.get_json(silent=True) or {}
+    termos = []
+    for t in (corpo.get("termos") or [])[:20]:
+        if isinstance(t, str):
+            t = {"termo": t}
+        termo = " ".join(str((t or {}).get("termo") or "").split())[:60]
+        if termo:
+            termos.append({"termo": termo, "perfil": str(t.get("perfil") or "")[:40],
+                           "motivo": str(t.get("motivo") or "")[:120]})
+    if not termos:
+        return jsonify({"ok": False, "erro": "nenhum termo recebido"}), 400
+    perfis = [str(p)[:40] for p in (corpo.get("perfis") or [])[:15]]
+    dados._gravar_json(especialista_ig.CHAVE_REFERENCIAS,
+                       {"quando": time.time(), "termos": termos, "perfis": perfis})
+    return jsonify({"ok": True, "termos": len(termos)})
+
+
 @app.route("/espelho/ml.json")
 def espelho_ml_json():
     """Ofertas do Mercado Livre vistas em outros grupos (ate 4h), para a tarefa
@@ -1634,6 +1659,7 @@ def instagram_robo():
         e_cfg = especialista_ig.ler_config()
         grade = especialista_ig.grade_stories(e_cfg)
         especialista = {**e_cfg, "estado": especialista_ig.ler_estado(), "total_stories": len(grade),
+                        "referencias": especialista_ig.ler_referencias(),
                         "primeiro": especialista_ig.rotulo(grade[0]), "ultimo": especialista_ig.rotulo(grade[-1])}
     except Exception:  # noqa: BLE001
         especialista = {}

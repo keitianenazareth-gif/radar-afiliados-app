@@ -19,3 +19,4 @@ web/static/uploads/
 # Ofertas geradas pela tarefa agendada do Mercado Livre
 tarefa_ml/ofertas_ml.json
 tarefa_ml/espelho_ml.json
+tarefa_ig/referencias.json

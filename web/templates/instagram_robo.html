@@ -68,6 +68,12 @@
                     <strong>{{ 'ligado' if especialista.carrossel_ativo else 'desligado' }}</strong>
                     (6 produtos do tema em alta, sem preço, ligado ao robô do QUERO)
                 </p>
+                {% if especialista.referencias and especialista.referencias.termos %}
+                <p class="linhas-info" style="margin:4px 0 0">
+                    🔎 Espelhando {{ especialista.referencias.termos|length }} produto(s) que bombaram em perfis grandes:
+                    {% for t in especialista.referencias.termos[:6] %}{{ t.termo }}{% if t.perfil %} (@{{ t.perfil }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}
+                </p>
+                {% endif %}
                 {% for hora, f in (especialista.estado.feitos or {}).items() %}
                 <p class="linhas-info" style="margin:4px 0 0">
                     {{ 'Carrossel' if hora == 'carrossel' else hora }}:

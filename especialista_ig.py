@@ -126,14 +126,45 @@ def horario_da_vez(config: dict, estado: dict) -> str | None:
 
 # ------------------------------------------------------------------ publicar
 
+CHAVE_REFERENCIAS = "especialista:referencias"
+REFERENCIAS_VALEM_S = 48 * 3600
+
+
+def ler_referencias() -> dict:
+    """Produtos que bombaram em perfis grandes de achadinhos (tarefa diaria no Chrome da Keiti).
+    {"quando", "termos": [{"termo", "perfil", "motivo"}], "perfis": [...]}"""
+    ref = dados._ler_json(CHAVE_REFERENCIAS, {}) or {}
+    if time.time() - float(ref.get("quando") or 0) > REFERENCIAS_VALEM_S:
+        return {}
+    return ref
+
+
 def _termos_da_curadora() -> list:
+    """Buscas a tentar primeiro: ate 3 produtos espelhados dos perfis grandes (sorteados, para
+    variar entre os 20 stories) + as buscas em alta da Curadora."""
+    import random
+
+    termos = []
+    try:
+        refs = [str(t.get("termo") or "").strip() for t in ler_referencias().get("termos") or []]
+        refs = [t for t in refs if t]
+        termos += random.sample(refs, min(3, len(refs)))
+    except Exception:  # noqa: BLE001
+        pass
     try:
         import curadoria
 
         escolha = curadoria.escolha_do_dia()
-        return [] if escolha.get("desligada") else list(escolha.get("termos") or [])[:6]
+        if not escolha.get("desligada"):
+            termos += list(escolha.get("termos") or [])
     except Exception:  # noqa: BLE001 - sem Curadora usa as buscas fixas
-        return []
+        pass
+    vistos, saida = set(), []
+    for t in termos:
+        if t.lower() not in vistos:
+            vistos.add(t.lower())
+            saida.append(t)
+    return saida[:6]
 
 
 def _subir_arte(arte, nome_arquivo: str) -> str:
