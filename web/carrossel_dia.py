@@ -27,6 +27,9 @@ W, H = 1080, 1350
 BRANCO, ESC, ROSA = (255, 255, 255), (20, 14, 10), (236, 32, 118)
 MIN_PRODUTOS, MAX_PRODUTOS = 5, 6
 MAX_CANDIDATOS = 12   # quantas fotos o Gemini confere por tema
+# Cada modelo tem a sua cota gratis por dia. O robo do WhatsApp usa o gemini-3.6-flash o dia todo,
+# entao o carrossel comeca por OUTROS modelos e so usa o 3.6 por ultimo. Tambem cobre o 503 ("alta demanda").
+MODELOS_GEMINI = ("gemini-3.8-flash", "gemini-3.5-flash", "gemini-flash-latest", "gemini-3.6-flash")
 NOTA_MINIMA = 4.6
 VENDAS_MINIMAS = 500
 DESCONTO_MINIMO = 20
@@ -120,24 +123,28 @@ def _gemini(partes: list, esquema: dict, temperatura: float = 0.2):
         "generationConfig": {"temperature": temperatura, "maxOutputTokens": 8192,
                              "responseMimeType": "application/json", "responseSchema": esquema},
     }
-    for tentativa in range(3):  # Gemini lento/sobrecarregado costuma passar em seguida
-        try:
-            resp = requests.post(f"{ia.URL_BASE}?key={ia.GEMINI_API_KEY}", json=corpo, timeout=90)
-        except requests.RequestException as erro:
-            print(f"  Carrossel: Gemini sem resposta ({type(erro).__name__}).")
-            time.sleep(10 * (tentativa + 1))
-            continue
-        if resp.status_code in (429, 500, 503):
-            time.sleep(10 * (tentativa + 1))
-            continue
-        if resp.status_code != 200:
-            print(f"  Carrossel: Gemini recusou (HTTP {resp.status_code}).")
-            return None
-        try:
-            texto = "".join(p.get("text", "") for p in resp.json()["candidates"][0]["content"]["parts"])
-            return json.loads(texto)
-        except (KeyError, IndexError, ValueError):
-            print("  Carrossel: resposta do Gemini veio incompleta; tentando de novo.")
+    # Modelo principal lotado (503) acontece: tenta 2x e passa para o reserva.
+    for modelo in MODELOS_GEMINI:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
+        for tentativa in range(2):
+            try:
+                resp = requests.post(f"{url}?key={ia.GEMINI_API_KEY}", json=corpo, timeout=90)
+            except requests.RequestException as erro:
+                print(f"  Carrossel: {modelo} sem resposta ({type(erro).__name__}).")
+                time.sleep(5)
+                continue
+            if resp.status_code in (429, 500, 503):
+                time.sleep(8 * (tentativa + 1))
+                continue
+            if resp.status_code != 200:
+                print(f"  Carrossel: {modelo} recusou (HTTP {resp.status_code}).")
+                break
+            try:
+                texto = "".join(p.get("text", "") for p in resp.json()["candidates"][0]["content"]["parts"])
+                return json.loads(texto)
+            except (KeyError, IndexError, ValueError):
+                print(f"  Carrossel: resposta do {modelo} veio incompleta.")
+        print(f"  Carrossel: {modelo} indisponivel, tentando o proximo modelo.")
     return None
 
 
@@ -147,10 +154,15 @@ def fotos_aprovadas(termo: str, itens: list) -> list | None:
     import io
 
     partes = [{"text": (
-        f"Carrossel de Instagram com o tema '{termo}'. Para cada foto numerada abaixo, responda se ela "
-        "SERVE: (a) e' foto real do produto em um ambiente (casa, uso real), (b) NAO tem texto, letreiro, "
-        "medidas, selos, logos grandes ou montagem grafica do vendedor por cima, e (c) o produto combina "
-        "com o tema. Devolva uma lista de true/false na mesma ordem, um para cada foto."
+        f"Carrossel de Instagram com o tema '{termo}'. Para cada foto numerada abaixo, devolva um objeto:\n"
+        "- texto_editado: TODO texto, numero, selo, faixa, seta ou logo que foi ADICIONADO por edicao "
+        "(montagem do vendedor), transcrito como aparece, por exemplo 'Kit 40pç 20par', '12L Vedação "
+        "Antiodor', '158CM'. Nao conte o que esta impresso no proprio produto (rotulo de frasco). "
+        "Se nao houver nada, devolva texto vazio.\n"
+        "- ambiente: true se e' foto real do produto em um ambiente (casa, uso real), false se e' fundo "
+        "de estudio, montagem ou ilustracao.\n"
+        "- combina: true se o produto combina com o tema.\n"
+        "Um objeto por foto, na mesma ordem."
     )}]
     for n, (p, foto) in enumerate(itens, start=1):
         miniatura = foto.copy()
@@ -159,10 +171,15 @@ def fotos_aprovadas(termo: str, itens: list) -> list | None:
         miniatura.save(buf, "JPEG", quality=80)
         partes.append({"text": f"Foto {n}: {str(p.get('productName') or '')[:80]}"})
         partes.append({"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(buf.getvalue()).decode()}})
-    resposta = _gemini(partes, {"type": "ARRAY", "items": {"type": "BOOLEAN"}}, 0.0)
+    esquema = {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+        "texto_editado": {"type": "STRING"}, "ambiente": {"type": "BOOLEAN"}, "combina": {"type": "BOOLEAN"}},
+        "required": ["texto_editado", "ambiente", "combina"]}}
+    resposta = _gemini(partes, esquema, 0.0)
     if not isinstance(resposta, list) or len(resposta) != len(itens):
         return None
-    return [bool(v) for v in resposta]
+    # transcrever o texto obriga o Gemini a olhar de verdade (so "true/false" deixava selo passar)
+    return [isinstance(r, dict) and not str(r.get("texto_editado") or "").strip()
+            and bool(r.get("ambiente")) and bool(r.get("combina")) for r in resposta]
 
 
 def escolher(evitar: set | None = None, termos: list | None = None) -> tuple:
