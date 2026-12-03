@@ -344,6 +344,100 @@ def _rodar_carrossel(config: dict, estado: dict) -> str:
     return f"carrossel publicado {post['media_id']}"
 
 
+# ------------------------------------------------------------------ posts fixados do perfil
+
+# Aprovados pela Keiti em 03/12/2026 ("o robo publica"). Ela fixa no perfil pelo app.
+# Saem 1 por hora a partir de FIXOS_DATA, nas horas de FIXOS_HORAS, na ordem da lista
+# (3, 2, 1: a Keiti fixa na ordem 3, 2, 1 e o 1 fica em primeiro). Arquivos em web/static/perfil/.
+CHAVE_FIXOS = "especialista:fixos"
+FIXOS_DATA = "2026-12-04"
+FIXOS_HORAS = (9, 10, 11)
+POSTS_FIXOS = [
+    {"id": "fixado3", "nome": "A gente garimpa, você economiza", "arquivos": ["fixado3-clube.jpg"],
+     "legenda": """A gente garimpa, você economiza 💸
+
+✔️ Só oferta com desconto de verdade
+✔️ Produtos com nota alta e muitas vendas
+✔️ Link oficial das lojas, sem pegadinha
+
+Segue pra não perder nenhum achado ✨
+
+#achadinhos #clubedoquerotudo #economia #comprasonline"""},
+    {"id": "fixado2", "nome": "Achado novo todo dia no WhatsApp", "arquivos": ["fixado2-grupo.jpg"],
+     "legenda": """Achado novo todo dia no WhatsApp 📲
+
+Das 7h às 21h, as melhores ofertas da Shopee, do Mercado Livre e da Amazon direto no seu celular.
+Só oferta, sem conversa paralela.
+
+👉 O link do grupo está na bio
+
+#achadinhos #clubedoquerotudo #grupodeofertas"""},
+    {"id": "fixado1", "nome": "Como pedir o link dos achados",
+     "arquivos": ["fixado1-1-capa.jpg", "fixado1-2.jpg", "fixado1-3.jpg", "fixado1-4.jpg"],
+     "legenda": """Como pedir o link dos achados 👇
+
+1️⃣ Comenta QUERO no post que você gostou (ou responde o story com QUERO)
+2️⃣ O link chega no seu direct em até 1 minuto
+3️⃣ Toca em "Ver produto" e aproveita antes do preço mudar
+
+É link de afiliada: você não paga nada a mais e ajuda o Clube a continuar garimpando 💛
+
+#achadinhos #clubedoquerotudo #achadosshopee #achadosmercadolivre"""},
+]
+_PASTA_PERFIL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "static", "perfil")
+
+
+def fixo_da_vez(fixos: dict) -> dict | None:
+    """O proximo post fixado a publicar agora, ou None."""
+    agora = dados.agora_brasil()
+    if f"{agora:%Y-%m-%d}" < FIXOS_DATA:
+        return None
+    for n, post in enumerate(POSTS_FIXOS):
+        if post["id"] in fixos["feitos"]:
+            continue
+        if int(fixos["tentativas"].get(post["id"], 0)) >= MAX_TENTATIVAS:
+            continue  # desistiu deste (ja anotou no Diario); segue para o proximo
+        if f"{agora:%Y-%m-%d}" == FIXOS_DATA and agora.hour < FIXOS_HORAS[min(n, len(FIXOS_HORAS) - 1)]:
+            return None
+        return post
+    return None
+
+
+def _rodar_fixos(config: dict) -> str:
+    if not config.get("ativo"):
+        return ""
+    fixos = dados._ler_json(CHAVE_FIXOS, {}) or {}
+    fixos.setdefault("feitos", {})
+    fixos.setdefault("tentativas", {})
+    post = fixo_da_vez(fixos)
+    if not post:
+        return ""
+    from web import galeria
+    from web import instagram_publish as ig
+
+    fixos["tentativas"][post["id"]] = int(fixos["tentativas"].get(post["id"], 0)) + 1
+    dados._gravar_json(CHAVE_FIXOS, fixos)  # grava antes: se travar, nao repete sem contar
+    try:
+        urls = [galeria._upload_cloudinary(os.path.join(_PASTA_PERFIL, a), "imagem").get("secure_url", "")
+                for a in post["arquivos"]]
+        if not all(urls):
+            raise RuntimeError("não consegui subir as artes no Cloudinary")
+        media_id = ig.publicar_midias([{"tipo": "imagem", "url": u} for u in urls], post["legenda"])
+        try:
+            link = ig.dados_da_midia(media_id).get("permalink", "")
+        except Exception:  # noqa: BLE001
+            link = ""
+    except Exception as erro:  # noqa: BLE001
+        if int(fixos["tentativas"][post["id"]]) >= MAX_TENTATIVAS:
+            _diario(f"Não consegui publicar o post fixado \"{post['nome']}\"", f"Tentei {MAX_TENTATIVAS} vezes: {erro}")
+        return f"post fixado falhou: {erro}"
+    fixos["feitos"][post["id"]] = {"media_id": media_id, "link": link, "quando": f"{dados.agora_brasil():%d/%m %H:%M}"}
+    dados._gravar_json(CHAVE_FIXOS, fixos)
+    _diario(f"Publiquei o post para fixar: \"{post['nome']}\"",
+            f"Falta você fixar pelo app (⋯ → Fixar no seu perfil). Link: {link or media_id}")
+    return f"post fixado publicado {media_id}"
+
+
 def rodar() -> str:
     """Chamado a cada execucao do Railway. Nunca levanta erro."""
     stories = _rodar_stories()
@@ -351,7 +445,11 @@ def rodar() -> str:
         carrossel = _rodar_carrossel(ler_config(), ler_estado())
     except Exception as erro:  # noqa: BLE001 - a Especialista nunca derruba o robo
         carrossel = f"carrossel falhou: {type(erro).__name__}: {erro}"
-    return " · ".join(r for r in (stories, carrossel) if r)
+    try:
+        fixos = _rodar_fixos(ler_config())
+    except Exception as erro:  # noqa: BLE001
+        fixos = f"post fixado falhou: {type(erro).__name__}: {erro}"
+    return " · ".join(r for r in (stories, carrossel, fixos) if r)
 
 
 def _rodar_stories() -> str:
