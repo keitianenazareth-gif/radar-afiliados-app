@@ -26,7 +26,7 @@ from web import stories_dia as sd
 W, H = 1080, 1350
 BRANCO, ESC, ROSA = (255, 255, 255), (20, 14, 10), (236, 32, 118)
 MIN_PRODUTOS, MAX_PRODUTOS = 5, 6
-MAX_CANDIDATOS = 10   # quantas fotos o Gemini confere por tema
+MAX_CANDIDATOS = 14   # quantas fotos o Gemini confere por tema (1 chamada so; com 10 o Gemini aprovava 4)
 PRAZO_GEMINI_S = 6 * 60   # tempo maximo de Gemini por montagem (o robo do Railway nao pode ficar preso)
 _PRAZO = {"ate": 0.0}
 
@@ -66,16 +66,43 @@ def _bloqueadas() -> list:
         return []
 
 
+# Palavras que nao dizem O QUE e' o produto: nao servem para dizer que dois produtos sao "iguais".
+_GENERICAS = {"organizador", "organizadora", "organizadore", "caixa", "kit", "multiuso", "conjunto",
+              "jogo", "porta", "grande", "pequeno", "pequena", "novo", "nova"}
+
+
+def _sem_plural(palavra: str) -> str:
+    return palavra[:-1] if len(palavra) > 3 and palavra.endswith("s") else palavra
+
+
+def _principais(nome: str, termo: str) -> set:
+    """As 2 primeiras palavras que dizem o que e' o produto, sem 'de', 'kit', 'organizadora'
+    e sem as palavras do proprio tema (no tema 'organizador guarda roupa' todos tem 'guarda roupa')."""
+    do_tema = {_sem_plural(w) for w in dados._palavras(termo)}
+    palavras = [_sem_plural(w) for w in dados._palavras(sd.nome_da_arte(nome, limite=200))]
+    return set([w for w in palavras if w not in _GENERICAS and w not in do_tema][:2])
+
+
+def tipos_fortes(escolhidos: list, do_tema: set) -> set:
+    """Tipos (nao genericos, fora do tema) dos produtos ja escolhidos."""
+    tipos = {_sem_plural(dados.tipo_do_produto(str(p.get("productName") or ""))) for p, _ in escolhidos}
+    return tipos - _GENERICAS - do_tema - {""}
+
+
 def ofertas_do_tema(termo: str, evitar: set) -> list:
     """Ate MAX_PRODUTOS ofertas boas de UM tema, com foto de ambiente, 1 de cada tipo."""
     bloqueadas = _bloqueadas()
     candidatos, vistos = [], set()
     for ordem in (2, 5):
-        for pagina in (1, 2):
+        for pagina in (1, 2, 3):  # 3 paginas: com 2 sobravam so 4 produtos variados em alguns temas
             try:
                 lista = rw._buscar_lista(ordem, termo, pagina)
             except RuntimeError:
-                continue
+                time.sleep(2)  # a Shopee as vezes da "System Error" numa pagina: tenta mais uma vez
+                try:
+                    lista = rw._buscar_lista(ordem, termo, pagina)
+                except RuntimeError:
+                    continue
             for p in lista:
                 k = str(p.get("itemId"))
                 if k in vistos or k in evitar or not rw._passa_no_filtro(p, bloqueadas):
@@ -90,14 +117,20 @@ def ofertas_do_tema(termo: str, evitar: set) -> list:
                     + numero(p.get("priceDiscountRate")) / 4, reverse=True)
 
     # 1) pre-escolha: ate MAX_CANDIDATOS variados, com foto que nao seja de fundo branco
-    pre, tipos = [], set()
+    do_tema = {_sem_plural(w) for w in dados._palavras(termo)}
+    pre, tipos, ja_no_nome = [], set(), set()
     for p in candidatos:
         if len(pre) >= MAX_CANDIDATOS:
             break
         tipo = dados.tipo_do_produto(p.get("productName", ""))
         # palavras principais do nome: nada de 2 sapateiras no mesmo carrossel
-        principais = set(sd.nome_da_arte(str(p.get("productName") or "")).split()[:2])
-        if tipo in tipos or principais & tipos:
+        principais = _principais(str(p.get("productName") or ""), termo)
+        # tipo generico ("organizador") nao conta: ai quem decide sao as palavras principais
+        chave = ({_sem_plural(tipo)} - _GENERICAS - {""}) | principais
+        forte = chave - principais - do_tema
+        # "Tapete de Banheiro" e "Estilo Pedra Tapetes": o tipo de um aparece no meio do nome do outro
+        palavras = {_sem_plural(w) for w in dados._palavras(str(p.get("productName") or ""))}
+        if chave & tipos or forte & ja_no_nome or palavras & tipos_fortes(pre, do_tema):
             continue
         try:
             foto = sd._baixar_foto(p["imageUrl"])
@@ -105,7 +138,8 @@ def ofertas_do_tema(termo: str, evitar: set) -> list:
             continue
         if sd.fundo_branco(foto):
             continue
-        tipos.update({tipo} | principais)
+        tipos.update(chave)
+        ja_no_nome.update(palavras)
         pre.append((p, foto))
     if len(pre) < MIN_PRODUTOS:
         return pre
@@ -170,6 +204,10 @@ def fotos_aprovadas(termo: str, itens: list) -> list | None:
         "(montagem do vendedor), transcrito como aparece, por exemplo 'Kit 40pç 20par', '12L Vedação "
         "Antiodor', '158CM'. Nao conte o que esta impresso no proprio produto (rotulo de frasco). "
         "Se nao houver nada, devolva texto vazio.\n"
+        "- texto_grande: true se a foto parece ANUNCIO/PANFLETO: algum texto adicionado e' grande "
+        "(titulo, faixa, selo grande, 'Kit 2', medidas em letras grandes), cobre parte do produto ou "
+        "e' uma lista de recursos/beneficios. false se nao ha texto adicionado ou se e' so um logo ou "
+        "marca d'agua PEQUENO num canto.\n"
         "- ambiente: true se e' foto real do produto em um ambiente (casa, uso real), false se e' fundo "
         "de estudio, montagem ou ilustracao.\n"
         "- combina: true se o produto combina com o tema.\n"
@@ -183,14 +221,26 @@ def fotos_aprovadas(termo: str, itens: list) -> list | None:
         partes.append({"text": f"Foto {n}: {str(p.get('productName') or '')[:80]}"})
         partes.append({"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(buf.getvalue()).decode()}})
     esquema = {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
-        "texto_editado": {"type": "STRING"}, "ambiente": {"type": "BOOLEAN"}, "combina": {"type": "BOOLEAN"}},
-        "required": ["texto_editado", "ambiente", "combina"]}}
+        "texto_editado": {"type": "STRING"}, "texto_grande": {"type": "BOOLEAN"},
+        "ambiente": {"type": "BOOLEAN"}, "combina": {"type": "BOOLEAN"}},
+        "required": ["texto_editado", "texto_grande", "ambiente", "combina"]}}
     resposta = _gemini(partes, esquema, 0.0)
     if not isinstance(resposta, list) or len(resposta) != len(itens):
         return None
-    # transcrever o texto obriga o Gemini a olhar de verdade (so "true/false" deixava selo passar)
-    return [isinstance(r, dict) and not str(r.get("texto_editado") or "").strip()
-            and bool(r.get("ambiente")) and bool(r.get("combina")) for r in resposta]
+    return [foto_serve(r) for r in resposta]
+
+
+def foto_serve(r) -> bool:
+    """Equilibrio: barra letreiro/panfleto do vendedor, mas aceita logo ou marca d'agua pequena no canto.
+    Transcrever o texto obriga o Gemini a olhar de verdade (so "true/false" deixava selo passar)."""
+    if not isinstance(r, dict) or not r.get("ambiente") or not r.get("combina"):
+        return False
+    texto = str(r.get("texto_editado") or "").strip()
+    if not texto:
+        return True
+    # texto pequeno = no maximo 2 palavras, sem numero (numero costuma ser selo: "Kit 2", "90L", "12L")
+    pequeno = len(texto) <= 16 and len(texto.split()) <= 2 and not any(c.isdigit() for c in texto)
+    return pequeno and not r.get("texto_grande")
 
 
 def escolher(evitar: set | None = None, termos: list | None = None) -> tuple:

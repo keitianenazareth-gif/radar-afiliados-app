@@ -20,3 +20,7 @@ web/static/uploads/
 tarefa_ml/ofertas_ml.json
 tarefa_ml/espelho_ml.json
 tarefa_ig/referencias.json
+
+# previas locais dos carrosseis (nao sobem)
+previa_dica/
+previa_dia/
