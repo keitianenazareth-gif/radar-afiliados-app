@@ -19,7 +19,8 @@ Upstash:
     especialista:estado   {"data": "AAAA-MM-DD", "feitos": {"08:45": {...}}, "tentativas": {"08:45": n}}
     especialista:usados   {item_id: timestamp}  (nao repetir produto por DIAS_SEM_REPETIR)
 
-O carrossel das 19h (Canva) e o relatorio de domingo sao feitos pelo Claude, fora daqui.
+Tambem publica os CARROSSEIS PRONTOS que a Keiti agenda no Escritorio (especialista:agendados).
+No dia em que houver um agendado a menos de 3h do carrossel automatico, o automatico e' pulado.
 """
 
 from __future__ import annotations
@@ -278,12 +279,12 @@ def publicar_story_do_horario(hora: str) -> dict:
     return story
 
 
-def _diario(acao: str, motivo: str, volta: dict | None = None) -> None:
+def _diario(acao: str, motivo: str, volta: dict | None = None, sem_desfazer: bool = False) -> None:
     try:
         import escritorio_dados
 
         escritorio_dados.registrar_decisao("criador", acao, motivo,
-                                           volta or {"tipo": "especialista_pausar"})
+                                           None if sem_desfazer else (volta or {"tipo": "especialista_pausar"}))
     except Exception as erro:  # noqa: BLE001
         print(f"  Especialista: nao anotei no Diario ({erro}).")
 
@@ -344,6 +345,18 @@ def _rodar_carrossel(config: dict, estado: dict) -> str:
     if not carrossel_da_vez(config, estado):
         return ""
     chave = CHAVE_DO_CARROSSEL
+    teste = config.get("teste_carrossel") or {}
+    if not (teste.get("data") == estado.get("data") and teste.get("hora") is not None):
+        hora_auto = int(config.get("carrossel_hora") or HORA_CARROSSEL_PADRAO)
+        perto = agendado_perto_de(estado["data"], hora_auto * 60)
+        if perto:
+            estado["feitos"][chave] = {"pulado": f"carrossel agendado por você às {perto['hora']}"}
+            dados._gravar_json(CHAVE_ESTADO, estado)
+            _diario("Não publiquei o carrossel automático de hoje",
+                    f"Você agendou um carrossel pronto para as {perto['hora']}, a menos de "
+                    f"{DISTANCIA_MIN_AGENDADO_H}h das {hora_auto}h. Assim não saem dois carrosséis colados.",
+                    sem_desfazer=True)
+            return f"carrossel pulado: agendado às {perto['hora']}"
     motivo_trava = _robo_do_quero_ok()
     if motivo_trava:
         estado["feitos"][chave] = {"pulado": motivo_trava}
@@ -373,6 +386,160 @@ def _rodar_carrossel(config: dict, estado: dict) -> str:
             f"Tema em alta: {post['termo']}. Ligado ao robô do QUERO. Post: {post['link_post'] or post['media_id']}",
             {"tipo": "especialista_carrossel", "codigo": post["codigo"]})
     return f"carrossel publicado {post['media_id']}"
+
+
+# ------------------------------------------------------------------ carrosseis prontos agendados
+
+# A Keiti sobe um carrossel pronto no Escritorio (2 a 10 imagens + legenda + data e hora).
+# As imagens ja ficam no Cloudinary; a Especialista publica quando chega a hora.
+# especialista:agendados  [{"id", "data": "AAAA-MM-DD", "hora": "HH:MM", "legenda", "urls": [...],
+#                           "status": pendente|publicado|erro|cancelado, "tentativas", "link",
+#                           "media_id", "erro", "criado"}]
+CHAVE_AGENDADOS = "especialista:agendados"
+MIN_IMAGENS_AGENDADO, MAX_IMAGENS_AGENDADO = 2, 10
+MAX_LEGENDA = 2200                  # limite do Instagram
+DISTANCIA_MIN_AGENDADO_H = 3        # agendado a menos de 3h do automatico: pula o automatico
+GUARDAR_DIAS_AGENDADOS = 30         # agendados antigos (publicados/cancelados) somem da lista
+
+
+def ler_agendados() -> list:
+    return dados._ler_json(CHAVE_AGENDADOS, []) or []
+
+
+def _gravar_agendados(lista: list) -> None:
+    from datetime import timedelta
+
+    limite = f"{dados.agora_brasil() - timedelta(days=GUARDAR_DIAS_AGENDADOS):%Y-%m-%d}"
+    lista = [a for a in lista if a.get("status") == "pendente" or a.get("data", "") >= limite]
+    lista.sort(key=lambda a: (a.get("data", ""), a.get("hora", "")))
+    dados._gravar_json(CHAVE_AGENDADOS, lista)
+
+
+def validar_agendamento(qtd_imagens: int, legenda: str, data: str, hora: str):
+    """Levanta ValueError com mensagem amigavel. Devolve o datetime (sem fuso) do agendamento."""
+    from datetime import datetime
+
+    if not MIN_IMAGENS_AGENDADO <= qtd_imagens <= MAX_IMAGENS_AGENDADO:
+        raise ValueError(f"O carrossel precisa ter de {MIN_IMAGENS_AGENDADO} a {MAX_IMAGENS_AGENDADO} imagens.")
+    tamanho = len((legenda or "").strip())
+    if tamanho > MAX_LEGENDA:
+        raise ValueError(f"A legenda passou do limite do Instagram ({tamanho} de {MAX_LEGENDA} caracteres).")
+    try:
+        quando = datetime.strptime(f"{data} {hora}", "%Y-%m-%d %H:%M")
+    except ValueError as erro:
+        raise ValueError("Data ou hora inválida.") from erro
+    if quando <= dados.agora_brasil().replace(tzinfo=None):
+        raise ValueError("Escolha uma data e hora no futuro.")
+    return quando
+
+
+def agendar_carrossel(urls: list, legenda: str, data: str, hora: str) -> dict:
+    """Guarda um carrossel pronto. data "AAAA-MM-DD", hora "HH:MM" (horario de Brasilia)."""
+    import uuid
+
+    quando = validar_agendamento(len(urls), legenda, data, hora)
+    legenda = (legenda or "").strip()
+    agora = dados.agora_brasil()
+    item = {"id": uuid.uuid4().hex[:10], "data": data, "hora": f"{quando:%H:%M}", "legenda": legenda,
+            "urls": list(urls), "status": "pendente", "tentativas": 0, "link": "", "media_id": "",
+            "erro": "", "criado": f"{agora:%d/%m %H:%M}"}
+    lista = ler_agendados()
+    lista.append(item)
+    _gravar_agendados(lista)
+    return item
+
+
+def cancelar_agendado(item_id: str) -> dict:
+    lista = ler_agendados()
+    for item in lista:
+        if item.get("id") == item_id:
+            if item.get("status") != "pendente":
+                raise ValueError("Esse carrossel não está mais pendente (já foi publicado ou cancelado).")
+            item["status"] = "cancelado"
+            item["cancelado"] = f"{dados.agora_brasil():%d/%m %H:%M}"
+            _gravar_agendados(lista)
+            return item
+    raise ValueError("Agendamento não encontrado.")
+
+
+def _minuto(hora: str) -> int:
+    h, m = hora.split(":")
+    return int(h) * 60 + int(m)
+
+
+def agendado_perto_de(data: str, minuto_auto: int) -> dict | None:
+    """Um agendado (pendente ou publicado) no dia `data` a menos de 3h do carrossel automatico."""
+    for item in ler_agendados():
+        if item.get("data") != data or item.get("status") not in ("pendente", "publicado"):
+            continue
+        if abs(_minuto(item["hora"]) - minuto_auto) < DISTANCIA_MIN_AGENDADO_H * 60:
+            return item
+    return None
+
+
+def agendado_da_vez(lista: list) -> dict | None:
+    """O agendado pendente cuja hora chegou (ate JANELA_H depois), ou None."""
+    agora = dados.agora_brasil()
+    hoje, agora_min = f"{agora:%Y-%m-%d}", agora.hour * 60 + agora.minute
+    for item in lista:
+        if item.get("status") != "pendente" or item.get("data") != hoje:
+            continue
+        if _minuto(item["hora"]) <= agora_min < _minuto(item["hora"]) + JANELA_H * 60:
+            return item
+    return None
+
+
+def _vencer_agendados(lista: list) -> bool:
+    """Marca como erro os pendentes que passaram da janela sem sair (Railway parado, por exemplo)."""
+    agora = dados.agora_brasil()
+    hoje, agora_min = f"{agora:%Y-%m-%d}", agora.hour * 60 + agora.minute
+    mudou = False
+    for item in lista:
+        if item.get("status") != "pendente":
+            continue
+        passou = item["data"] < hoje or (item["data"] == hoje and agora_min >= _minuto(item["hora"]) + JANELA_H * 60)
+        if passou:
+            item["status"] = "erro"
+            item["erro"] = item.get("erro") or "a hora passou e a Especialista não rodou a tempo"
+            mudou = True
+            _diario(f"Não publiquei o carrossel agendado para {item['data'][8:]}/{item['data'][5:7]} às {item['hora']}",
+                    f"Motivo: {item['erro']}. Agende de novo no Escritório.", sem_desfazer=True)
+    return mudou
+
+
+def _rodar_agendados() -> str:
+    from web import instagram_publish as ig
+
+    lista = ler_agendados()
+    if not lista:
+        return ""
+    item = agendado_da_vez(lista)
+    if not item:
+        if _vencer_agendados(lista):
+            _gravar_agendados(lista)
+        return ""
+    item["tentativas"] = int(item.get("tentativas") or 0) + 1
+    _gravar_agendados(lista)  # grava antes: se travar, nao repete sem contar
+    try:
+        media_id = ig.publicar_midias([{"tipo": "imagem", "url": u} for u in item["urls"]], item["legenda"])
+    except Exception as erro:  # noqa: BLE001
+        item["erro"] = str(erro)[:200]
+        if item["tentativas"] >= MAX_TENTATIVAS:
+            item["status"] = "erro"
+            _diario(f"Não consegui publicar o carrossel agendado das {item['hora']}",
+                    f"Tentei {MAX_TENTATIVAS} vezes: {erro}", sem_desfazer=True)
+        _gravar_agendados(lista)
+        return f"agendado erro: {erro}"
+    try:
+        link = ig.dados_da_midia(media_id).get("permalink", "")
+    except Exception:  # noqa: BLE001 - publicado; so o link que faltou
+        link = ""
+    item.update({"status": "publicado", "media_id": media_id, "link": link, "erro": "",
+                 "publicado": f"{dados.agora_brasil():%d/%m %H:%M}"})
+    _gravar_agendados(lista)
+    _diario(f"Publiquei o carrossel agendado das {item['hora']} ({len(item['urls'])} imagens)",
+            f"Carrossel pronto que você subiu no Escritório. Post: {link or media_id}", sem_desfazer=True)
+    return f"agendado publicado {media_id}"
 
 
 # ------------------------------------------------------------------ posts fixados do perfil
@@ -472,6 +639,10 @@ def _rodar_fixos(config: dict) -> str:
 def rodar() -> str:
     """Chamado a cada execucao do Railway. Nunca levanta erro."""
     stories = _rodar_stories()
+    try:  # antes do automatico: se o agendado sair, a trava das 19h ja enxerga
+        agendado = _rodar_agendados()
+    except Exception as erro:  # noqa: BLE001
+        agendado = f"agendado falhou: {type(erro).__name__}: {erro}"
     try:
         carrossel = _rodar_carrossel(ler_config(), ler_estado())
     except Exception as erro:  # noqa: BLE001 - a Especialista nunca derruba o robo
@@ -480,7 +651,7 @@ def rodar() -> str:
         fixos = _rodar_fixos(ler_config())
     except Exception as erro:  # noqa: BLE001
         fixos = f"post fixado falhou: {type(erro).__name__}: {erro}"
-    return " · ".join(r for r in (stories, carrossel, fixos) if r)
+    return " · ".join(r for r in (stories, agendado, carrossel, fixos) if r)
 
 
 def _rodar_stories() -> str:

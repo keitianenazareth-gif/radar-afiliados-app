@@ -50,6 +50,37 @@
     .esc-decisao button { background: transparent; color: var(--cor-texto); border: 1px solid var(--cor-borda);
         border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; font-size: .82rem; }
     .esc-decisao button:hover { border-color: var(--cor-laranja); }
+    .esc-agendar { background: var(--cor-card); border: 1px solid var(--cor-borda); border-radius: 14px;
+        padding: 16px; margin-top: 22px; }
+    .esc-agendar h2 { font-size: 1.15rem; margin: 0 0 4px; }
+    .esc-agendar label { display: block; font-weight: 600; font-size: .9rem; margin: 12px 0 4px; }
+    .esc-agendar textarea, .esc-agendar input[type=date], .esc-agendar input[type=time] {
+        width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border-radius: 8px;
+        border: 1px solid var(--cor-borda); background: var(--cor-fundo, #14100d); color: var(--cor-texto); }
+    .esc-agendar textarea { min-height: 140px; resize: vertical; }
+    .esc-linha { display: flex; gap: 10px; }
+    .esc-linha > div { flex: 1; }
+    .esc-contador { font-size: .78rem; color: var(--cor-secundaria); text-align: right; }
+    .esc-contador.passou { color: #ff4d4d; }
+    .esc-fotos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .esc-foto { position: relative; width: 86px; }
+    .esc-foto img { width: 86px; height: 86px; object-fit: cover; border-radius: 8px; display: block;
+        border: 1px solid var(--cor-borda); }
+    .esc-foto .num { position: absolute; top: 4px; left: 4px; background: var(--cor-laranja, #ff7a1a); color: #fff;
+        font-size: .72rem; font-weight: 700; border-radius: 999px; padding: 1px 7px; }
+    .esc-foto .botoes { display: flex; justify-content: space-between; margin-top: 3px; }
+    .esc-foto .botoes button, .esc-agendado button { background: transparent; color: var(--cor-texto);
+        border: 1px solid var(--cor-borda); border-radius: 6px; padding: 2px 7px; cursor: pointer; font: inherit;
+        font-size: .8rem; }
+    .esc-agendar .enviar { margin-top: 14px; }
+    .esc-msg { font-size: .88rem; margin-top: 8px; }
+    .esc-msg.erro { color: #ff4d4d; }
+    .esc-agendado { display: flex; gap: 12px; align-items: center; border-top: 1px solid var(--cor-borda);
+        padding: 10px 0; }
+    .esc-agendado img { width: 54px; height: 54px; object-fit: cover; border-radius: 6px; }
+    .esc-agendado .texto { flex: 1; min-width: 0; font-size: .86rem; }
+    .esc-agendado .texto .leg { color: var(--cor-secundaria); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .esc-agendado.apagado { opacity: .55; }
     .esc-vazio { color: var(--cor-secundaria); font-size: .9rem; background: var(--cor-card);
         border: 1px dashed var(--cor-borda); border-radius: 12px; padding: 14px; margin-top: 10px; }
 </style>
@@ -65,6 +96,28 @@
 <div class="esc-placar" id="placar"></div>
 
 <section class="esc-ficha" id="ficha" aria-live="polite"></section>
+
+<section class="esc-agendar" id="agendar">
+    <h2>Agendar carrossel pronto</h2>
+    <p class="subtitulo">A Especialista publica sozinha no dia e hora escolhidos. Nesse dia, se ficar a menos de 3h
+        do carrossel automático das 19h, o automático não sai.</p>
+    <form id="form-agendar">
+        <label for="ag-imagens">Imagens (de 2 a 10, na ordem do carrossel)</label>
+        <input type="file" id="ag-imagens" accept="image/jpeg,image/png,image/webp,image/heic" multiple>
+        <div class="esc-fotos" id="ag-fotos"></div>
+        <label for="ag-legenda">Legenda</label>
+        <textarea id="ag-legenda" maxlength="2200" placeholder="Cole aqui a legenda do post"></textarea>
+        <div class="esc-contador" id="ag-contador">0 / 2200</div>
+        <div class="esc-linha">
+            <div><label for="ag-data">Data</label><input type="date" id="ag-data" required></div>
+            <div><label for="ag-hora">Hora (Brasília)</label><input type="time" id="ag-hora" required></div>
+        </div>
+        <button type="submit" class="botao botao-primario enviar" id="ag-enviar">Agendar carrossel</button>
+        <div class="esc-msg" id="ag-msg" aria-live="polite"></div>
+    </form>
+    <h2 style="margin-top:18px">Carrosséis agendados</h2>
+    <div id="agendados"></div>
+</section>
 
 <section class="esc-diario">
     <h2>Diário do escritório</h2>
@@ -313,7 +366,106 @@
         }));
     }
 
-    function montarTudo() { montarCamada(); montarPlacar(); montarFicha(); montarDiario(); }
+    // ---------------- carrossel pronto agendado
+    let fotos = [];   // File[], na ordem do carrossel
+    const STATUS = { pendente: "⏳ Agendado", publicado: "✅ Publicado", erro: "⚠️ Não saiu", cancelado: "Cancelado" };
+
+    function montarFotos() {
+        const caixa = document.getElementById("ag-fotos");
+        caixa.querySelectorAll("img").forEach(i => URL.revokeObjectURL(i.src));
+        caixa.innerHTML = fotos.map((f, i) =>
+            `<div class="esc-foto"><span class="num">${i + 1}</span><img src="${URL.createObjectURL(f)}" alt="Imagem ${i + 1}">
+                <div class="botoes">
+                    <button type="button" data-mover="${i}" data-para="-1" aria-label="Mover para antes" ${i === 0 ? "disabled" : ""}>↑</button>
+                    <button type="button" data-tirar="${i}" aria-label="Tirar imagem">✕</button>
+                    <button type="button" data-mover="${i}" data-para="1" aria-label="Mover para depois" ${i === fotos.length - 1 ? "disabled" : ""}>↓</button>
+                </div></div>`).join("");
+        caixa.querySelectorAll("[data-mover]").forEach(b => b.addEventListener("click", () => {
+            const i = +b.dataset.mover, j = i + (+b.dataset.para);
+            [fotos[i], fotos[j]] = [fotos[j], fotos[i]];
+            montarFotos();
+        }));
+        caixa.querySelectorAll("[data-tirar]").forEach(b => b.addEventListener("click", () => {
+            fotos.splice(+b.dataset.tirar, 1);
+            montarFotos();
+        }));
+    }
+
+    document.getElementById("ag-imagens").addEventListener("change", e => {
+        fotos = fotos.concat(Array.from(e.target.files)).slice(0, 10);
+        e.target.value = "";   // deixa escolher mais imagens depois
+        montarFotos();
+    });
+    const legenda = document.getElementById("ag-legenda");
+    legenda.addEventListener("input", () => {
+        const c = document.getElementById("ag-contador");
+        c.textContent = `${legenda.value.length} / 2200`;
+        c.classList.toggle("passou", legenda.value.length > 2200);
+    });
+    const hojeLocal = new Date();
+    hojeLocal.setMinutes(hojeLocal.getMinutes() - hojeLocal.getTimezoneOffset());
+    document.getElementById("ag-data").min = hojeLocal.toISOString().slice(0, 10);
+
+    document.getElementById("form-agendar").addEventListener("submit", async e => {
+        e.preventDefault();
+        const msg = document.getElementById("ag-msg"), botao = document.getElementById("ag-enviar");
+        const data = document.getElementById("ag-data").value, hora = document.getElementById("ag-hora").value;
+        msg.className = "esc-msg erro";
+        if (fotos.length < 2 || fotos.length > 10) { msg.textContent = "Escolha de 2 a 10 imagens."; return; }
+        if (!data || !hora) { msg.textContent = "Escolha a data e a hora."; return; }
+        const corpo = new FormData();
+        fotos.forEach(f => corpo.append("imagens", f));
+        corpo.append("legenda", legenda.value);
+        corpo.append("data", data);
+        corpo.append("hora", hora);
+        botao.disabled = true;
+        msg.className = "esc-msg";
+        msg.textContent = `Subindo ${fotos.length} imagens… pode levar um minutinho.`;
+        try {
+            const resp = await fetch("/escritorio/agendar", { method: "POST", body: corpo });
+            const r = await resp.json().catch(() => ({}));
+            if (!r.ok) throw new Error(r.erro || `Erro ${resp.status}`);
+            msg.textContent = `✅ Agendado para ${data.split("-").reverse().join("/")} às ${hora}.`;
+            fotos = []; montarFotos();
+            legenda.value = ""; legenda.dispatchEvent(new Event("input"));
+            atualizar();
+        } catch (erro) {
+            msg.className = "esc-msg erro";
+            msg.textContent = `Não consegui agendar: ${erro.message}`;
+        } finally {
+            botao.disabled = false;
+        }
+    });
+
+    function montarAgendados() {
+        const caixa = document.getElementById("agendados");
+        const lista = dados.agendados || [];
+        if (!lista.length) {
+            caixa.innerHTML = `<p class="esc-vazio">Nenhum carrossel agendado.</p>`;
+            return;
+        }
+        caixa.innerHTML = lista.map(a =>
+            `<div class="esc-agendado${a.status === "cancelado" ? " apagado" : ""}">
+                <img src="${esc(a.capa)}" alt="Capa">
+                <div class="texto">
+                    <div><b>${esc(a.data.split("-").reverse().join("/"))} às ${esc(a.hora)}</b> · ${a.imagens} imagens · ${STATUS[a.status] || esc(a.status)}</div>
+                    <div class="leg">${esc(a.legenda || "(sem legenda)")}</div>
+                    ${a.link ? `<div><a href="${esc(a.link)}" target="_blank" rel="noopener">Ver o post</a></div>` : ""}
+                    ${a.erro ? `<div class="quem">⚠️ ${esc(a.erro)}</div>` : ""}
+                </div>
+                ${a.status === "pendente" ? `<button type="button" data-cancelar="${esc(a.id)}">Cancelar</button>` : ""}
+            </div>`).join("");
+        caixa.querySelectorAll("[data-cancelar]").forEach(b => b.addEventListener("click", async () => {
+            if (!confirm("Cancelar esse carrossel agendado?")) return;
+            b.disabled = true;
+            const resp = await fetch(`/escritorio/agendados/${encodeURIComponent(b.dataset.cancelar)}/cancelar`, { method: "POST" });
+            const r = await resp.json().catch(() => ({}));
+            if (!r.ok) { alert(r.erro || "Não consegui cancelar."); b.disabled = false; return; }
+            atualizar();
+        }));
+    }
+
+    function montarTudo() { montarCamada(); montarPlacar(); montarFicha(); montarDiario(); montarAgendados(); }
 
     async function atualizar() {
         try {

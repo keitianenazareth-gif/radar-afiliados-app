@@ -353,6 +353,12 @@ def _status_escritorio():
                                         else f"pulado: {f.get('pulado')}"))
     if e_estado.get("ultimo_erro"):
         e_linhas.append(f"⚠️ Último erro: {e_estado['ultimo_erro']}")
+    try:
+        pendentes = [a for a in esp_ig.ler_agendados() if a.get("status") == "pendente"]
+    except RuntimeError:
+        pendentes = []
+    e_linhas += [f"Carrossel agendado: {a['data'][8:]}/{a['data'][5:7]} às {a['hora']} ({len(a.get('urls') or [])} imagens)"
+                 for a in pendentes]
     e_linhas.append("Carrossel das 19h (Canva) e relatório de domingo: em montagem.")
     agentes.append({
         "id": "criador", "nome": "Especialista", "cargo": "Stories e posts do Instagram",
@@ -369,7 +375,15 @@ def _status_escritorio():
             "linhas": [texto, "Em contratação: próximas etapas da equipe."], "link": "", "decisoes": 0,
         })
 
-    return {"agentes": agentes, "diario": diario, "vigia_quando": vigia.get("quando", "")}
+    try:
+        agendados = [{k: a.get(k) for k in ("id", "data", "hora", "status", "link", "erro", "criado", "publicado")}
+                     | {"capa": (a.get("urls") or [""])[0], "imagens": len(a.get("urls") or []),
+                        "legenda": (a.get("legenda") or "")[:120]}
+                     for a in esp_ig.ler_agendados()]
+    except RuntimeError:
+        agendados = []
+    return {"agentes": agentes, "diario": diario, "vigia_quando": vigia.get("quando", ""),
+            "agendados": agendados}
 
 
 @app.route("/escritorio")
@@ -400,6 +414,59 @@ def escritorio_desfazer(item_id):
 
     try:
         item = ed.desfazer(item_id)
+    except (ValueError, RuntimeError) as erro:
+        return jsonify({"ok": False, "erro": str(erro)}), 400
+    return jsonify({"ok": True, "item": item})
+
+
+EXTENSOES_AGENDADO = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
+
+
+@app.route("/escritorio/agendar", methods=["POST"])
+def escritorio_agendar():
+    """Carrossel pronto da Keiti: sobe as imagens no Cloudinary (na ordem) e agenda."""
+    import tempfile
+
+    import especialista_ig as esp_ig
+    from web import galeria
+
+    arquivos = [a for a in request.files.getlist("imagens") if a and a.filename]
+    data, hora = request.form.get("data", "").strip(), request.form.get("hora", "").strip()
+    legenda = request.form.get("legenda", "")
+    try:  # confere tudo antes de gastar upload
+        esp_ig.validar_agendamento(len(arquivos), legenda, data, hora)
+    except ValueError as erro:
+        return jsonify({"ok": False, "erro": str(erro)}), 400
+    for arquivo in arquivos:
+        if os.path.splitext(arquivo.filename)[1].lower() not in EXTENSOES_AGENDADO:
+            return jsonify({"ok": False, "erro": f"\"{arquivo.filename}\" não é imagem (use JPG ou PNG)."}), 400
+
+    urls = []
+    for n, arquivo in enumerate(arquivos):
+        extensao = os.path.splitext(arquivo.filename)[1].lower()
+        caminho = os.path.join(tempfile.gettempdir(), f"agendado-{int(time.time())}-{n}{extensao}")
+        arquivo.save(caminho)
+        try:
+            urls.append(galeria._upload_cloudinary(caminho, "imagem").get("secure_url", ""))
+        except galeria.GaleriaError as erro:
+            return jsonify({"ok": False, "erro": f"Imagem {n + 1}: {erro}"}), 502
+        finally:
+            os.remove(caminho)
+    if not all(urls):
+        return jsonify({"ok": False, "erro": "O Cloudinary não devolveu o link de alguma imagem."}), 502
+    try:
+        item = esp_ig.agendar_carrossel(urls, legenda, data, hora)
+    except (ValueError, RuntimeError) as erro:
+        return jsonify({"ok": False, "erro": str(erro)}), 400
+    return jsonify({"ok": True, "item": item})
+
+
+@app.route("/escritorio/agendados/<item_id>/cancelar", methods=["POST"])
+def escritorio_cancelar_agendado(item_id):
+    import especialista_ig as esp_ig
+
+    try:
+        item = esp_ig.cancelar_agendado(item_id)
     except (ValueError, RuntimeError) as erro:
         return jsonify({"ok": False, "erro": str(erro)}), 400
     return jsonify({"ok": True, "item": item})
