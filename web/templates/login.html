@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Entrar - Radar Afiliados</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}">
+    <style>
+        .login-fundo { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+        .login-caixa { width: 100%; max-width: 360px; background: var(--cor-card); border: 1px solid var(--cor-borda);
+            border-radius: 16px; padding: 28px 24px; }
+        .login-caixa h1 { margin: 0 0 4px; font-size: 1.4rem; }
+        .login-caixa p { margin: 0 0 18px; color: var(--cor-secundaria); font-size: .9rem; }
+        .login-caixa label { display: block; font-weight: 600; font-size: .9rem; margin: 12px 0 4px; }
+        .login-caixa input { width: 100%; box-sizing: border-box; font: inherit; padding: 11px 12px; border-radius: 10px;
+            border: 1px solid var(--cor-borda); background: var(--cor-campo); color: var(--cor-texto); }
+        .login-caixa input:focus { outline: 2px solid var(--cor-amarelo); outline-offset: 1px; }
+        .login-caixa button { width: 100%; margin: 20px 0 0; }
+        .login-erro { background: #3a1414; border: 1px solid #ff4d4d; color: #ffd6d6; border-radius: 10px;
+            padding: 10px 12px; font-size: .9rem; margin-bottom: 6px; }
+    </style>
+</head>
+<body>
+    <main class="login-fundo">
+        <form class="login-caixa" method="post" action="{{ url_for('login') }}">
+            <h1>Radar Afiliados</h1>
+            <p>Entre para continuar. Você fica conectada por 30 dias neste aparelho.</p>
+            {% if erro %}<div class="login-erro" role="alert">{{ erro }}</div>{% endif %}
+            <input type="hidden" name="proximo" value="{{ proximo }}">
+            <label for="usuario">Usuário</label>
+            <input id="usuario" name="usuario" autocomplete="username" autocapitalize="none" required
+                   value="{{ usuario }}" {% if not usuario %}autofocus{% endif %}>
+            <label for="senha">Senha</label>
+            <input id="senha" name="senha" type="password" autocomplete="current-password" required
+                   {% if usuario %}autofocus{% endif %}>
+            <button type="submit" class="botao botao-primario">Entrar</button>
+        </form>
+    </main>
+</body>
+</html>

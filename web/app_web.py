@@ -6,6 +6,7 @@ navegador do notebook.
 Rodar: python web/app_web.py  ->  http://localhost:5000
 """
 
+import hashlib
 import hmac
 import os
 import re
@@ -14,6 +15,7 @@ import tempfile
 import threading
 import time
 import uuid
+from datetime import timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -26,6 +28,7 @@ from flask import (
     redirect,
     render_template,
     request,
+    session,
     url_for,
 )
 import requests
@@ -37,10 +40,6 @@ from shopee import buscar_produtos, numero
 app = Flask(__name__)
 # 100MB: a Keiti sobe pela Galeria os videos que grava no celular.
 app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024
-# So pra mensagens de status (flash) apos postar no Instagram pela Galeria -
-# nao guarda nada sensivel, nao tem sessao/login por cookie (o login e'
-# HTTP Basic, refeito a cada request).
-app.secret_key = os.environ.get("FLASK_SECRET_KEY", "radar-afiliados-flash-nao-sensivel")
 # Sem isso, o navegador pode guardar app.js/estilo.css em cache por horas
 # e a Keiti continuar vendo a tela antiga mesmo depois de um deploy novo
 # (foi o que aconteceu com o prompt do video nao aparecendo editavel).
@@ -59,9 +58,11 @@ def _url_publica(caminho_relativo):
     return base.rstrip("/") + caminho_relativo
 
 # ---------------------------------------------------------------------------
-# Login (HTTP Basic). Usuario/senha vem de credenciais_locais.py ou de
-# variaveis de ambiente. Se a senha ficar vazia, o login fica DESLIGADO
-# (uso local). Preencha ao expor o site para fora (ngrok etc.).
+# Login: tela propria (/login) + sessao por cookie de 30 dias.
+# Usuario/senha vem de credenciais_locais.py ou de variaveis de ambiente.
+# Se a senha ficar vazia, o login fica DESLIGADO (uso local).
+# Os programas do notebook (fila_ml, espelho_ml, referencias_ig) continuam
+# entrando com usuario/senha no cabecalho (HTTP Basic), sem a caixinha do navegador.
 # ---------------------------------------------------------------------------
 
 try:
@@ -76,33 +77,160 @@ except ImportError:
 WEB_USUARIO = os.environ.get("WEB_USUARIO") or _WEB_USUARIO or "revisor"
 WEB_SENHA = os.environ.get("WEB_SENHA") or _WEB_SENHA or ""
 
+# Chave que assina o cookie. Nunca um texto fixo do codigo (o repositorio e'
+# publico: daria para fabricar um cookie de "logado"). Sem FLASK_SECRET_KEY,
+# sai da propria senha: trocar a senha desconecta todo mundo.
+app.secret_key = os.environ.get("FLASK_SECRET_KEY") or hashlib.sha256(
+    f"radar-afiliados-sessao:{WEB_USUARIO}:{WEB_SENHA}".encode()).hexdigest()
+DURACAO_LOGIN = timedelta(days=30)
+app.config.update(
+    SESSION_COOKIE_NAME="radar_sessao",
+    SESSION_COOKIE_HTTPONLY=True,     # JavaScript nao le o cookie
+    SESSION_COOKIE_SECURE=True,       # so viaja por https (localhost tambem vale no navegador)
+    SESSION_COOKIE_SAMESITE="Lax",    # outro site nao consegue mandar formulario "logado"
+    PERMANENT_SESSION_LIFETIME=DURACAO_LOGIN,
+    SESSION_REFRESH_EACH_REQUEST=False,
+)
+
+ROTAS_ABERTAS = {"/healthz", "/instagram/webhook", "/login", "/static/estilo.css"}
+MAX_ERROS_LOGIN = 5               # erros seguidos por IP...
+JANELA_ERROS_S = 15 * 60          # ...dentro de 15 min: bloqueia esse IP por 15 min
+_erros_login: dict[str, list[float]] = {}
+_trava_erros = threading.Lock()
+
+
+def _impressao_login() -> str:
+    """Marca guardada no cookie: deixa de valer se usuario ou senha mudarem."""
+    return hmac.new(app.secret_key.encode(), f"{WEB_USUARIO}:{WEB_SENHA}".encode(), "sha256").hexdigest()[:32]
+
+
+def _credenciais_certas(usuario: str, senha: str) -> bool:
+    ok_usuario = hmac.compare_digest((usuario or "").encode(), WEB_USUARIO.encode())
+    ok_senha = hmac.compare_digest((senha or "").encode(), WEB_SENHA.encode())
+    return ok_usuario and ok_senha
+
+
+def _ip_cliente() -> str:
+    # O Render fica atras da Cloudflare, que grava o IP real em CF-Connecting-IP
+    # (o visitante nao consegue falsificar). Sem ela, o ultimo IP da lista do proxy.
+    ip = request.headers.get("CF-Connecting-IP", "").strip()
+    if not ip:
+        ip = request.headers.get("X-Forwarded-For", "").split(",")[-1].strip()
+    return ip or request.remote_addr or "?"
+
+
+def _segundos_bloqueado(ip: str) -> int:
+    agora = time.time()
+    with _trava_erros:
+        erros = [t for t in _erros_login.get(ip, []) if agora - t < JANELA_ERROS_S]
+        if erros:
+            _erros_login[ip] = erros
+        else:
+            _erros_login.pop(ip, None)
+        if len(erros) >= MAX_ERROS_LOGIN:
+            return int(JANELA_ERROS_S - (agora - erros[-1])) + 1
+    return 0
+
+
+def _registrar_erro_login(ip: str) -> int:
+    """Anota um erro. Devolve quantas tentativas ainda restam."""
+    with _trava_erros:
+        erros = _erros_login.setdefault(ip, [])
+        erros.append(time.time())
+        if len(_erros_login) > 5000:  # nao deixa a memoria crescer sem fim
+            _erros_login.clear()
+            _erros_login[ip] = erros
+        return max(0, MAX_ERROS_LOGIN - len(erros))
+
+
+def _limpar_erros_login(ip: str) -> None:
+    with _trava_erros:
+        _erros_login.pop(ip, None)
+
+
+def _sessao_valida() -> bool:
+    marca = session.get("login")
+    if not marca or not hmac.compare_digest(str(marca), _impressao_login()):
+        return False
+    if time.time() - float(session.get("desde") or 0) > DURACAO_LOGIN.total_seconds():
+        session.clear()
+        return False
+    return True
+
+
+def _destino_seguro(destino: str) -> str:
+    """So aceita voltar para uma pagina deste site (nada de //outro-site.com)."""
+    destino = (destino or "").strip()
+    if not destino.startswith("/") or destino.startswith("//") or destino.startswith("/\\"):
+        return "/"
+    return destino
+
+
+@app.context_processor
+def _login_no_template():
+    return {"login_ligado": bool(WEB_SENHA)}
+
 
 @app.before_request
 def _exigir_login():
-    # /healthz fica sempre aberta: e' o que o Render usa para saber que
-    # o servico esta no ar (se pedisse login, o Render veria 401 e nao
-    # rotearia trafego para o app).
-    if request.path == "/healthz":
-        return None
-    # Aviso da Meta (webhook do Instagram): a Meta nao tem a senha do site.
-    # A rota confere a assinatura da Meta no lugar do login.
-    if request.path == "/instagram/webhook":
+    # /healthz: o Render confere se o servico esta no ar (com login, veria 401).
+    # /instagram/webhook: a Meta nao tem a senha; a rota confere a assinatura dela.
+    if request.path in ROTAS_ABERTAS or request.path.startswith("/static/fonts/"):
         return None
     if not WEB_SENHA:
         return None  # login desligado
-    cred = request.authorization
-    if (
-        cred
-        and cred.type == "basic"
-        and hmac.compare_digest(cred.username or "", WEB_USUARIO)
-        and hmac.compare_digest(cred.password or "", WEB_SENHA)
-    ):
+    if _sessao_valida():
         return None
-    return Response(
-        "Acesso restrito.",
-        401,
-        {"WWW-Authenticate": 'Basic realm="Radar Afiliados"'},
-    )
+    cred = request.authorization
+    if cred and cred.type == "basic":  # programas do notebook
+        ip = _ip_cliente()
+        if _segundos_bloqueado(ip):
+            return Response("Muitas tentativas erradas. Tente de novo em 15 minutos.", 429)
+        if _credenciais_certas(cred.username, cred.password):
+            _limpar_erros_login(ip)
+            return None
+        _registrar_erro_login(ip)
+        return Response("Acesso restrito.", 401)  # sem WWW-Authenticate: o navegador nao abre a caixinha
+    quer_json = (request.path.startswith("/api/") or request.method != "GET"
+                 or "application/json" in request.headers.get("Accept", ""))
+    if quer_json:
+        return jsonify({"ok": False, "erro": "Sua sessão expirou. Recarregue a página e entre de novo."}), 401
+    destino = request.full_path if request.query_string else request.path
+    return redirect(url_for("login", proximo=destino))
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    proximo = _destino_seguro(request.values.get("proximo", "/"))
+    if not WEB_SENHA or _sessao_valida():
+        return redirect(proximo)
+    erro, status = "", 200
+    if request.method == "POST":
+        ip = _ip_cliente()
+        espera = _segundos_bloqueado(ip)
+        if espera:
+            erro, status = f"Muitas tentativas erradas. Tente de novo em {max(1, espera // 60)} min.", 429
+        elif _credenciais_certas(request.form.get("usuario", ""), request.form.get("senha", "")):
+            _limpar_erros_login(ip)
+            session.clear()
+            session.permanent = True
+            session["login"] = _impressao_login()
+            session["desde"] = time.time()
+            return redirect(proximo)
+        else:
+            restam = _registrar_erro_login(ip)
+            time.sleep(1)  # deixa o chute automatico mais lento
+            erro, status = ("Usuário ou senha errados." + (f" Restam {restam} tentativa(s)." if restam else
+                            " Muitas tentativas: aguarde 15 min."), 401 if restam else 429)
+    return render_template("login.html", erro=erro, proximo=proximo,
+                           usuario=request.form.get("usuario", "")), status
+
+
+@app.route("/sair", methods=["POST"])
+def sair():
+    session.clear()
+    return redirect(url_for("login"))
+
 
 AVISO_ML = (
     "Busca automatica indisponivel: a API do Mercado Livre nao libera "

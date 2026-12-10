@@ -1081,3 +1081,42 @@ input[type="url"] {
     border-radius: 10px;
     flex-shrink: 0;
 }
+
+/* ---------------- Botao Sair (login) ---------------- */
+.botao-sair {
+    background: transparent;
+    color: var(--cor-secundaria);
+    border: 1px solid var(--cor-borda);
+    border-radius: 10px;
+    padding: 6px 12px;
+    font: inherit;
+    font-size: 0.82rem;
+    cursor: pointer;
+}
+
+.botao-sair:hover {
+    color: var(--cor-texto);
+    border-color: var(--cor-laranja);
+}
+
+.sair-celular {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 4px;
+}
+
+.sair-lateral {
+    display: none;
+}
+
+@media (min-width: 900px) {
+    .sair-celular {
+        display: none;
+    }
+
+    .sair-lateral {
+        display: block;
+        margin-top: auto;
+        padding: 16px 12px 0;
+    }
+}

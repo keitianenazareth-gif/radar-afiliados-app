@@ -47,8 +47,11 @@ App para pesquisar produtos de programas de afiliados e gerar material de divulg
   - Health check: `/healthz`. Plano **free** (vídeo pode dar OOM; subir para "standard" ou
     reduzir `VIDEO_LARGURA`/`VIDEO_ALTURA` se apertar).
   - Credenciais vão na aba **Environment** do serviço no painel do Render, nunca no Git.
-- Login básico da web: `WEB_USUARIO` / `WEB_SENHA` (senha vazia = acesso livre). Precisa
-  responder com header `WWW-Authenticate` para o navegador abrir a caixa de login.
+- Login da web: tela própria em `/login` com `WEB_USUARIO` / `WEB_SENHA` (senha vazia = acesso livre).
+  Sessão por cookie de 30 dias (HttpOnly, Secure, SameSite=Lax), botão Sair, 5 erros por IP bloqueiam
+  15 min. A chave do cookie sai da senha (trocar a senha desconecta todos). `/healthz` e
+  `/instagram/webhook` ficam abertos. Os programas do notebook (`fila_ml.py`, `espelho_ml.py`,
+  `referencias_ig.py`) continuam entrando com usuário/senha no cabeçalho (HTTP Basic).
 - Compartilhar a versão local para revisão externa: **ngrok** apontando para a porta 5000.
 
 ## Ambiente Python

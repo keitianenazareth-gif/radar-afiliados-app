@@ -32,8 +32,10 @@
             <a href="{{ url_for('shopee') }}" {% if em_campanhas %}class="ativo" aria-current="page"{% endif %}>Campanha com IA</a>
             <a href="{{ url_for('galeria_pagina') }}" {% if em_galeria %}class="ativo" aria-current="page"{% endif %}>Galeria</a>
             <a href="{{ url_for('edicao') }}" {% if em_edicao %}class="ativo" aria-current="page"{% endif %}>Edição</a>
+            {% if login_ligado %}<form class="sair-form sair-lateral" method="post" action="{{ url_for('sair') }}"><button type="submit" class="botao-sair">Sair</button></form>{% endif %}
         </nav>
         <main class="container">
+            {% if login_ligado %}<form class="sair-form sair-celular" method="post" action="{{ url_for('sair') }}"><button type="submit" class="botao-sair">Sair</button></form>{% endif %}
             {% block conteudo %}{% endblock %}
         </main>
     </div>
