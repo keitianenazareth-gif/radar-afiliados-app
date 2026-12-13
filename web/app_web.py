@@ -1335,14 +1335,30 @@ def _loja_do_link(link):
     return next((loja for trecho, loja in _DOMINIOS_LOJA if trecho in link), "Outra")
 
 
-def _pagina_whatsapp(lote=None, erro_lote=None, grupos=None):
+def _pagina_whatsapp(lote=None, erro_lote=None, grupos=None, conexao=None):
     import robo_whatsapp
     import whatsapp_dados as wd
+
+    chip = None
+    if not robo_whatsapp.conexao_configurada():
+        try:
+            chip = robo_whatsapp.situacao_chip(timeout=10)
+        except Exception as erro:  # noqa: BLE001
+            chip = {"estado": f"erro: {str(erro)[:150]}", "numero": ""}
+    try:
+        import alerta_celular
+
+        link_alerta = alerta_celular.link_assinar()
+    except Exception:  # noqa: BLE001
+        link_alerta = ""
 
     contexto = {
         "faltando": robo_whatsapp.whatsapp_configurado(),
         "faltando_conexao": robo_whatsapp.conexao_configurada(),
         "grupos": grupos,
+        "chip": chip,
+        "conexao": conexao,
+        "link_alerta": link_alerta,
         "lojas": wd.LOJAS,
         "lote": lote,
         "erro_lote": erro_lote,
@@ -1397,6 +1413,41 @@ def whatsapp_ligar():
     wd.salvar_config({"ativo": ativo})
     flash("✅ Robô ligado." if ativo else "⏸️ Robô pausado: nada será enviado até você ligar de novo.")
     return redirect(url_for("whatsapp"))
+
+
+@app.route("/whatsapp/chip/reconectar", methods=["POST"])
+def whatsapp_chip_reconectar():
+    """Gera o codigo de 8 digitos (e o QR code) para parear o chip de novo."""
+    import robo_whatsapp
+
+    numero = re.sub(r"\D", "", request.form.get("numero", ""))
+    if numero and not numero.startswith("55"):
+        numero = "55" + numero
+    try:
+        conexao = robo_whatsapp.pedir_codigo_conexao(numero)
+    except Exception as erro:  # noqa: BLE001
+        flash(f"Não consegui pedir o código: {erro}")
+        return redirect(url_for("whatsapp") + "#chip")
+    if conexao.get("estado") == "open":
+        flash("✅ O chip já está conectado.")
+        return redirect(url_for("whatsapp") + "#chip")
+    if not conexao.get("codigo") and not conexao.get("qr"):
+        flash("A Evolution não mandou código nem QR code. Tente de novo em 1 minuto.")
+        return redirect(url_for("whatsapp") + "#chip")
+    return _pagina_whatsapp(conexao=conexao)
+
+
+@app.route("/whatsapp/alerta/teste", methods=["POST"])
+def whatsapp_alerta_teste():
+    import alerta_celular
+
+    if alerta_celular.avisar("Teste do aviso do robô",
+                             "Se você recebeu isto, os avisos do chip vão chegar no seu celular.",
+                             urgente=False):
+        flash("✅ Aviso de teste enviado. Confira no app ntfy do celular.")
+    else:
+        flash("Não consegui mandar o aviso de teste.")
+    return redirect(url_for("whatsapp") + "#chip")
 
 
 @app.route("/whatsapp/grupos", methods=["POST"])

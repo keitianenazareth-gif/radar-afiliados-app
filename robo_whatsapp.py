@@ -719,17 +719,86 @@ def montar_lote(config: dict, gerar_links: bool = True, quantidade: int = 0,
 
 # ================================================================ WhatsApp
 
-def _evolution(metodo: str, caminho: str, corpo: dict | None = None):
+def _evolution(metodo: str, caminho: str, corpo: dict | None = None, timeout: int = 60):
     base = _env("WHATSAPP_API_URL").rstrip("/")
     chave = _env("WHATSAPP_API_KEY")
     if not base or not chave:
         raise RuntimeError("WhatsApp nao configurado (WHATSAPP_API_URL / WHATSAPP_API_KEY).")
     resp = requests.request(
-        metodo, f"{base}{caminho}", headers={"apikey": chave}, json=corpo, timeout=60
+        metodo, f"{base}{caminho}", headers={"apikey": chave}, json=corpo, timeout=timeout
     )
     if resp.status_code >= 300:
         raise RuntimeError(f"Evolution API erro HTTP {resp.status_code}: {resp.text[:300]}")
     return resp.json() if resp.text else {}
+
+
+# ================================================================ chip
+
+CHAVE_CHIP_CAIDO = "alerta:chip_caido"
+
+
+def situacao_chip(timeout: int = 20) -> dict:
+    """Estado do chip na Evolution: {"estado": "open"/"close"/"connecting"/erro,
+    "numero": "5519..."}. "open" = conectado."""
+    instancia = _env("WHATSAPP_INSTANCIA")
+    lista = _evolution("GET", f"/instance/fetchInstances?instanceName={instancia}", timeout=timeout)
+    info = (lista[0] if isinstance(lista, list) and lista else lista) or {}
+    info = info.get("instance", info) if isinstance(info, dict) else {}
+    numero = re.sub(r"\D", "", str(info.get("ownerJid") or info.get("owner") or "").split("@")[0])
+    estado = info.get("connectionStatus") or info.get("status") or info.get("state") or ""
+    if not estado:
+        bruto = _evolution("GET", f"/instance/connectionState/{instancia}", timeout=timeout)
+        estado = ((bruto or {}).get("instance") or {}).get("state") or ""
+    return {"estado": str(estado), "numero": numero}
+
+
+def pedir_codigo_conexao(numero: str) -> dict:
+    """Pede para a Evolution um codigo de pareamento (8 letras/numeros, para
+    digitar no celular em Aparelhos conectados) e o QR code.
+    Devolve {"codigo": "ABCD-1234" ou "", "qr": "data:image..." ou "", "estado": ...}."""
+    numero = re.sub(r"\D", "", numero or "")
+    caminho = f"/instance/connect/{_env('WHATSAPP_INSTANCIA')}"
+    if numero:
+        caminho += f"?number={numero}"
+    resp = _evolution("GET", caminho, timeout=40) or {}
+    codigo = str(resp.get("pairingCode") or "").strip()
+    if len(codigo) == 8 and "-" not in codigo:
+        codigo = f"{codigo[:4]}-{codigo[4:]}"
+    estado = ((resp.get("instance") or {}).get("state") or "") if isinstance(resp.get("instance"), dict) else ""
+    return {"codigo": codigo, "qr": resp.get("base64") or "", "estado": estado}
+
+
+def vigiar_chip() -> None:
+    """Roda a cada 10 min no Railway: se o chip cair, avisa no celular na hora
+    (no maximo 1 aviso a cada 3 horas); quando voltar, avisa que voltou."""
+    import alerta_celular
+
+    if ROBO_PARADO or conexao_configurada():
+        return
+    try:
+        estado = situacao_chip()["estado"]
+    except (RuntimeError, requests.RequestException) as erro:
+        estado = f"erro: {erro}"
+    try:
+        if estado == "open":
+            if dados._cmd(["DEL", CHAVE_CHIP_CAIDO]):
+                alerta_celular.liberar("chip_caido")
+                alerta_celular.avisar("Chip do WhatsApp conectado de novo",
+                                      "O robô voltou a poder mandar ofertas no grupo.",
+                                      urgente=False)
+            return
+        if estado.startswith("erro:"):
+            print(f"Chip: nao consegui conferir ({estado[:200]})")
+            return
+        dados._cmd(["SET", CHAVE_CHIP_CAIDO, "1"])
+    except RuntimeError:
+        return
+    print(f"Chip DESCONECTADO (estado: {estado}). Avisando no celular.")
+    alerta_celular.avisar(
+        "Chip do WhatsApp desconectado",
+        "O robô não consegue mandar ofertas no grupo. Toque aqui, abra a página "
+        "do WhatsApp e use RECONECTAR CHIP.",
+        chave="chip_caido", horas=3, link=alerta_celular.LINK_PAGINA_WHATSAPP)
 
 
 def _enviar_texto(grupo_id: str, texto: str) -> None:
@@ -977,6 +1046,10 @@ if __name__ == "__main__":
             enviar_lote("manual (Actions)")
         else:
             _ligar_limite_execucao()
+            try:
+                vigiar_chip()
+            except Exception as erro:  # noqa: BLE001 - nunca derruba o robo
+                print(f"Vigia do chip: {type(erro).__name__}: {erro}")
             try:
                 from web import instagram_token
 

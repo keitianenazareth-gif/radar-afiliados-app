@@ -6,7 +6,8 @@ Instagram estao funcionando e escreve um resumo curto.
 
 Roda sozinho no GitHub Actions (workflow "Vigia dos robos"), separado do
 Railway: se o Railway parar, o vigia continua de pe para avisar.
-Quando encontra problema, termina com erro -> o GitHub manda e-mail.
+Quando encontra problema, termina com erro -> o GitHub manda e-mail, e
+manda tambem um aviso no celular (app ntfy; ver alerta_celular.py).
 
 Nao envia nada e nao muda nada: so le.
 
@@ -180,6 +181,16 @@ def main() -> int:
     if arquivo:
         with open(arquivo, "a", encoding="utf-8") as f:
             f.write("```\n" + resumo + "\n```\n")
+    if problemas:
+        try:
+            import alerta_celular
+
+            alerta_celular.avisar(f"Vigia dos robôs: {len(problemas)} problema(s)",
+                                  "\n".join(f"- {p}" for p in problemas)[:1500],
+                                  chave="vigia", horas=10,
+                                  link=alerta_celular.LINK_PAGINA_WHATSAPP)
+        except Exception as erro:  # noqa: BLE001 - o vigia nunca cai por causa do aviso
+            print(f"Aviso no celular falhou: {erro}")
     if problemas and os.environ.get("GITHUB_ACTIONS"):
         for p in problemas:
             print(f"::error title=Vigia::{p}")

@@ -6,6 +6,7 @@
     <h1>WhatsApp</h1>
     <p class="subtitulo">Robô de ofertas no grupo de promoções</p>
     <nav class="linha atalhos-pagina" aria-label="Nesta página">
+        <a class="etiqueta" href="#chip">Chip</a>
         <a class="etiqueta" href="#grupo">Grupo</a>
         <a class="etiqueta" href="{{ url_for('ofertas') }}">Fila de ofertas</a>
         <a class="etiqueta" href="{{ url_for('cupons') }}">Cupons</a>
@@ -68,6 +69,62 @@
             </form>
         </div>
     </div>
+
+    {# ------------------------------------------------ chip #}
+    {% if chip %}
+    <div class="card {{ '' if chip.estado == 'open' else 'card-erro' }}" id="chip">
+        <strong>📱 Chip do WhatsApp</strong>
+        {% if chip.estado == 'open' %}
+        <p class="linhas-info" style="margin:8px 0"><span class="selo selo-verde">● CONECTADO</span></p>
+        {% else %}
+        <p class="linhas-info" style="margin:8px 0">
+            <strong>📵 DESCONECTADO</strong> ({{ chip.estado or 'sem resposta' }}): o robô não consegue
+            mandar ofertas. Toque em RECONECTAR CHIP e siga os passos.
+        </p>
+        {% endif %}
+
+        {% if conexao %}
+        <div class="aviso aviso-amarelo">
+            {% if conexao.codigo %}
+            <p style="margin:0 0 6px">Seu código (vale por ~1 minuto):</p>
+            <p style="font-size:2em;font-weight:bold;letter-spacing:4px;margin:0 0 10px">{{ conexao.codigo }}</p>
+            <p class="linhas-info" style="margin:0">No celular do chip: <strong>WhatsApp Business</strong> &gt;
+                ⋮ &gt; <strong>Aparelhos conectados</strong> &gt; <strong>Conectar aparelho</strong> &gt;
+                <strong>Conectar com número de telefone</strong> &gt; digite o código.</p>
+            {% endif %}
+            {% if conexao.qr %}
+            <details style="margin-top:10px" {{ 'open' if not conexao.codigo }}>
+                <summary>Ou ler o QR code (de outra tela)</summary>
+                <img src="{{ conexao.qr }}" alt="QR code para conectar o chip" style="max-width:260px;background:#fff;margin-top:8px">
+            </details>
+            {% endif %}
+            <p class="linhas-info" style="margin:10px 0 0">Depois, recarregue esta página para ver se ficou CONECTADO.
+                Se o código vencer, toque de novo em RECONECTAR CHIP.</p>
+        </div>
+        {% endif %}
+
+        {% if chip.estado != 'open' or conexao %}
+        <form action="{{ url_for('whatsapp_chip_reconectar') }}" method="post" class="linha" style="margin-top:10px">
+            <input type="tel" name="numero" value="{{ chip.numero }}" placeholder="Número do chip com DDD"
+                   aria-label="Número do chip com DDD" inputmode="numeric">
+            <button type="submit" class="botao botao-primario">🔗 RECONECTAR CHIP</button>
+        </form>
+        {% endif %}
+
+        {% if link_alerta %}
+        <details style="margin-top:12px">
+            <summary>🔔 Aviso no celular quando o chip cair</summary>
+            <p class="linhas-info">1. Instale o app gratuito <strong>ntfy</strong> (Play Store ou App Store).<br>
+                2. No app, toque em <strong>+</strong> e assine o canal:
+                <strong style="user-select:all">{{ link_alerta.rsplit('/', 1)[-1] }}</strong><br>
+                3. Toque em TESTAR AVISO para conferir.</p>
+            <form action="{{ url_for('whatsapp_alerta_teste') }}" method="post" class="inline">
+                <button type="submit" class="botao botao-secundario">🔔 TESTAR AVISO</button>
+            </form>
+        </details>
+        {% endif %}
+    </div>
+    {% endif %}
 
     {# ------------------------------------------------ grupo #}
     <div class="card" id="grupo">

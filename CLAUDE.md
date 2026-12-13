@@ -116,3 +116,4 @@ App para pesquisar produtos de programas de afiliados e gerar material de divulg
 | `robo_whatsapp.py` / `.github/workflows/robo-whatsapp.yml` | Robô que manda lotes de ofertas no grupo do WhatsApp (Evolution API, chip exclusivo): Shopee automática + fila de outras lojas + cupons. Workflow roda de hora em hora e só envia nos horários escolhidos |
 | `marca_dagua.py` | Marca d'agua @clube.doquero nas fotos do robo do WhatsApp e nos videos (Reels) |
 | `whatsapp_dados.py` / `web/templates/whatsapp.html` | Ajustes, fila, cupons e histórico do robô (Upstash) e a página `/whatsapp` para controlar pelo celular |
+| `alerta_celular.py` | Aviso no celular pelo app ntfy (canal sorteado, guardado no Upstash). O Railway confere o chip a cada 10 min (`vigiar_chip`) e avisa se cair; o Vigia avisa os problemas dele. Na página `/whatsapp`, quadro **Chip**: RECONECTAR CHIP (código de 8 dígitos ou QR) e TESTAR AVISO |
