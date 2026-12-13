@@ -352,6 +352,46 @@ _NAO_DIZEM_O_TIPO = {"mini", "jogo", "conjunto", "par", "pares", "combo", "caixa
 TIPOS_IGUAIS = {
     "tira-manchas": ("percarbonato", "tira manchas", "tira-manchas", "alvejante", "vanish"),
     "racao": ("racao", "whiskas", "friskies", "pedigree"),
+    # 13/12: na rodada de beleza sairam 4 cilios de marcas diferentes ("New Show", "DeceMars"...)
+    "cilios": ("cilio", "lash"),
+    "acessorio de cabelo": ("xuxinha", "scrunchie", "rabico", "elastico de cabelo", "elastico cabelo",
+                            "faixa de cabelo", "faixas de cabelo", "tiara", "presilha", "piranha de cabelo",
+                            "touca de cetim", "touca cetim"),
+    "serum": ("serum",),
+    "pincel de maquiagem": ("pincel", "pinceis", "esponja de maquiagem", "esponja maquiagem"),
+    "sobrancelha": ("sobrancelha",),
+    "unhas": ("unha", "esmalte", "gel uv", "cabine led"),
+    "shampoo e cabelo": ("shampoo", "condicionador", "mascara capilar", "mascara de tratamento",
+                         "creme de pentear", "leave in", "leave-in", "finalizador", "oleo capilar"),
+    "fone": ("fone", "headphone", "earbud"),
+    "carregador e cabo": ("carregador", "cabo usb", "cabo tipo c", "cabo lightning", "power bank"),
+    "capinha de celular": ("capinha", "capa de celular", "capa para celular", "pelicula"),
+    "garrafa e copo": ("garrafa", "copo termico", "squeeze", "caneca termica", "copo stanley"),
+    "pisca-pisca": ("pisca pisca", "pisca-pisca", "cordao de led", "cortina de led", "fita de led",
+                    "cortina led", "leds"),
+    "enfeite de natal": ("enfeite", "ornamento", "arvore de natal", "bola de natal", "guirlanda"),
+    "organizador": ("organizador", "organizadora", "porta treco", "colmeia"),
+    "panela": ("panela", "frigideira", "cacarola"),
+    "meia": ("meia", "meias"),
+    "cueca e calcinha": ("cueca", "calcinha"),
+}
+# Substantivos que dizem o que o produto e'. O tipo e' o primeiro deles que aparecer no nome,
+# em qualquer posicao: nomes da Shopee costumam abrir com marca ("Fadvan", "BEIERMEI")
+# ou quantidade ("100-300pcs"), que antes viravam um "tipo" diferente a cada produto.
+SUBSTANTIVOS_DE_TIPO = {
+    "aparador", "abajur", "almofada", "aspirador", "avental", "balanca", "bandeja", "banqueta", "barbeador",
+    "batom", "base", "bermuda", "bicicleta", "biquini", "blusa", "body", "bolsa", "bone", "bota", "brinco",
+    "cadeira", "caderno", "cafeteira", "caixa", "calca", "camiseta", "camisa", "caneca", "caneta", "capa",
+    "carteira", "cesto", "chinelo", "chuveiro", "cinto", "colar", "colcha", "corretivo", "cortina",
+    "cortador", "creme", "cuia", "cuscuzeira", "difusor", "edredom", "escova", "espelho", "esponja",
+    "faca", "fronha", "fritadeira", "gaveteiro", "hidratante", "jaqueta", "jarra", "lampada", "lancheira",
+    "legging", "lencol", "lixeira", "liquidificador", "luminaria", "luva", "maleta", "mala", "manta",
+    "maquina", "marmita", "mascara", "mixer", "mochila", "modelador", "mop", "necessaire", "oculos",
+    "oleo", "pano", "parafina", "perfume", "pijama", "pote", "prancha", "prateleira", "protetor",
+    "pulseira", "puff", "quadro", "regata", "relogio", "rodo", "sabonete", "saia", "sandalia", "sapatilha",
+    "secador", "seladora", "shorts", "smartwatch", "sombra", "sueter", "suporte", "tapete", "tenis",
+    "tesoura", "toalha", "tonalizante", "travesseiro", "umidificador", "vaso", "vela", "ventilador",
+    "vestido", "xicara",
 }
 
 
@@ -382,11 +422,18 @@ def nome_parecido(palavras: frozenset, recentes: list) -> bool:
 def tipo_do_produto(nome: str) -> str:
     """O que o produto e', para nao mandar dois iguais no dia: um grupo de
     TIPOS_IGUAIS ou a primeira palavra que importa ("sanduicheira")."""
+    import re
+
     alvo = normalizar(nome)
     for tipo, termos in TIPOS_IGUAIS.items():
-        if any(termo in alvo for termo in termos):
+        # \b no comeco: "fone" pega "fone de ouvido", mas nao "telefone"
+        if any(re.search(r"\b" + re.escape(termo), alvo) for termo in termos):
             return tipo
-    for palavra in _palavras(nome):
+    palavras = [p for p in _palavras(nome) if not any(c.isdigit() for c in p)]
+    for palavra in palavras:
+        if palavra in SUBSTANTIVOS_DE_TIPO or palavra.rstrip("s") in SUBSTANTIVOS_DE_TIPO:
+            return palavra.rstrip("s") or palavra
+    for palavra in palavras:
         if palavra not in _NAO_DIZEM_O_TIPO:
             return palavra.rstrip("s") or palavra
     return ""
