@@ -51,7 +51,9 @@ CHAVE_DO_CARROSSEL = "carrossel"   # em estado["feitos"] / estado["tentativas"]
 def ler_config() -> dict:
     config = {"ativo": False, "stories_por_dia": STORIES_POR_DIA,
               # carrossel do feed (arte aprovada pela Keiti em 02/12/2026)
-              "carrossel_ativo": True, "carrossel_hora": HORA_CARROSSEL_PADRAO}
+              "carrossel_ativo": True, "carrossel_hora": HORA_CARROSSEL_PADRAO,
+              # "classico" (aprovado em 02/12) ou "revista" (capa estilo revista, 13/12)
+              "carrossel_estilo": "classico"}
     config.update(dados._ler_json(CHAVE_CONFIG, {}) or {})
     return config
 
@@ -315,7 +317,8 @@ def publicar_carrossel(evitar: set) -> dict:
     from web import galeria
     from web import instagram_publish as ig
 
-    feito = cd.montar(evitar=evitar, termos=_termos_da_curadora())
+    feito = cd.montar(evitar=evitar, termos=_termos_da_curadora(),
+                      estilo=ler_config().get("carrossel_estilo") or "classico")
     urls = []
     for n, lamina in enumerate(feito["laminas"]):
         caminho = os.path.join(tempfile.gettempdir(), f"carrossel-{int(time.time())}-{n}.jpg")

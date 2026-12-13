@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block titulo %}Prévia do carrossel - Radar Afiliados{% endblock %}
+{% block conteudo %}
+<div class="wa-pagina">
+    <a class="voltar" href="{{ url_for('instagram_robo') }}">&lt; Robô do Instagram</a>
+    <h1>Prévia do carrossel</h1>
+    <p class="subtitulo">Monta um carrossel de verdade com as ofertas de agora, mas <strong>não publica</strong>.</p>
+
+    <div class="card">
+        {% if previa.rodando %}
+        <p class="aviso aviso-amarelo">⏳ Montando… escolher as ofertas e conferir as fotos leva de 2 a 6 minutos.
+            Esta página se atualiza sozinha.</p>
+        <meta http-equiv="refresh" content="15">
+        {% else %}
+        <div class="linha">
+            <form action="{{ url_for('instagram_carrossel_previa') }}" method="post" class="inline">
+                <input type="hidden" name="estilo" value="revista">
+                <button type="submit" class="botao botao-primario">📰 MONTAR PRÉVIA ESTILO REVISTA</button>
+            </form>
+            <form action="{{ url_for('instagram_carrossel_previa') }}" method="post" class="inline">
+                <input type="hidden" name="estilo" value="classico">
+                <button type="submit" class="botao botao-secundario">MONTAR NO ESTILO CLÁSSICO</button>
+            </form>
+        </div>
+        {% endif %}
+        {% if previa.erro %}
+        <p class="aviso">⚠️ Não deu para montar: {{ previa.erro }}</p>
+        {% endif %}
+    </div>
+
+    {% if previa.laminas %}
+    <div class="card">
+        <strong>Estilo {{ previa.estilo }} · montado às {{ previa.quando }}</strong>
+        <div style="display:flex;gap:10px;overflow-x:auto;margin-top:10px;scroll-snap-type:x mandatory">
+            {% for nome in previa.laminas %}
+            <img src="{{ url_for('static', filename='videos/' + nome) }}" alt="Lâmina {{ loop.index }}"
+                 style="width:78%;max-width:360px;flex:none;border-radius:8px;scroll-snap-align:start">
+            {% endfor %}
+        </div>
+        <p class="linhas-info" style="margin-top:12px">Arraste para o lado para ver todas as lâminas.</p>
+        <strong>Legenda</strong>
+        <pre style="white-space:pre-wrap;font-family:inherit" class="linhas-info">{{ previa.legenda }}</pre>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

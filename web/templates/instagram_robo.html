@@ -66,7 +66,8 @@
                 <p class="linhas-info" style="margin:4px 0 0">
                     🖼️ Carrossel no feed às {{ especialista.carrossel_hora }}h:
                     <strong>{{ 'ligado' if especialista.carrossel_ativo else 'desligado' }}</strong>
-                    (6 produtos do tema em alta, sem preço, ligado ao robô do QUERO)
+                    (6 produtos do tema em alta, sem preço, ligado ao robô do QUERO) ·
+                    estilo <strong>{{ 'revista' if especialista.carrossel_estilo == 'revista' else 'clássico' }}</strong>
                 </p>
                 {% if especialista.referencias and especialista.referencias.termos %}
                 <p class="linhas-info" style="margin:4px 0 0">
@@ -101,6 +102,15 @@
                     <input type="hidden" name="ativo" value="{{ '0' if especialista.carrossel_ativo else '1' }}">
                     <button type="submit" class="botao botao-secundario">
                         {{ '⏸ DESLIGAR CARROSSEL' if especialista.carrossel_ativo else '▶ LIGAR CARROSSEL' }}
+                    </button>
+                </form>
+                <a class="botao botao-secundario" style="margin-top:8px" href="{{ url_for('instagram_carrossel_previa') }}">
+                    👀 PRÉVIA DO CARROSSEL (não publica)</a>
+                <form action="{{ url_for('instagram_especialista_carrossel') }}" method="post" class="inline"
+                      style="margin-top:8px">
+                    <input type="hidden" name="estilo" value="{{ 'classico' if especialista.carrossel_estilo == 'revista' else 'revista' }}">
+                    <button type="submit" class="botao botao-secundario">
+                        {{ '↩ VOLTAR AO ESTILO CLÁSSICO' if especialista.carrossel_estilo == 'revista' else '📰 USAR ESTILO REVISTA' }}
                     </button>
                 </form>
             </div>

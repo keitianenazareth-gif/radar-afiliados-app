@@ -426,20 +426,32 @@ def legenda(termo: str, txt: dict) -> str:
 
 # ---------------------------------------------------------------- tudo junto
 
-def montar(evitar: set | None = None, termos: list | None = None) -> dict:
+ESTILOS = ("classico", "revista")   # "revista": web/carrossel_revista.py (13/12/2026)
+
+
+def montar(evitar: set | None = None, termos: list | None = None, estilo: str = "classico") -> dict:
     """Escolhe, desenha e escreve. Devolve {termo, titulo, legenda, laminas: [PIL], produtos: [...]}.
     Nao sobe nada e nao publica."""
+    from web import carrossel_revista as cr
+
+    revista = estilo == "revista"
     iniciar_prazo()
     termo, ofertas = escolher(evitar, termos)
     nomes_originais = [str(p.get("productName") or "") for p, _ in ofertas]
     txt = textos(termo, nomes_originais)
     nomes = txt["nomes"] or nomes_originais
-    laminas = [montar_capa(ofertas[0][1], txt["titulo"], txt["subtitulo"])]
+    if revista:
+        rev = cr.textos(_gemini, termo, TEMAS.get(termo) or txt["titulo"], nomes_originais)
+        txt["titulo"] = rev["manchete"]
+        laminas = [cr.montar_capa(ofertas[0][1], rev["manchete"], rev["pilula"])]
+    else:
+        laminas = [montar_capa(ofertas[0][1], txt["titulo"], txt["subtitulo"])]
     produtos = []
     for n, ((p, foto), nome) in enumerate(zip(ofertas, nomes), start=1):
         # "Sapateira 4 ou 5 Andares" sem os numeros vira "sapateira ou andares": tira o "ou" solto
         curto = " ".join(w for w in sd.nome_da_arte(nome, limite=34).split() if w != "ou")
-        laminas.append(montar_lamina(foto, n, len(ofertas), curto))
+        desenhar = cr.montar_lamina if revista else montar_lamina
+        laminas.append(desenhar(foto, n, len(ofertas), curto))
         produtos.append({
             "item_id": str(p.get("itemId")),
             "titulo": str(p.get("productName") or curto)[:80],
@@ -447,5 +459,10 @@ def montar(evitar: set | None = None, termos: list | None = None) -> dict:
             "foto": str(p.get("imageUrl") or ""),
             "link": rw.link_afiliado_shopee(p) or str(p.get("offerLink") or ""),
         })
-    return {"termo": termo, "titulo": txt["titulo"], "legenda": legenda(termo, txt),
+    if revista:
+        laminas.append(cr.montar_final(ofertas[-1][1]))
+        texto_legenda = cr.legenda(rev, _hashtags(termo))
+    else:
+        texto_legenda = legenda(termo, txt)
+    return {"termo": termo, "titulo": txt["titulo"], "legenda": texto_legenda,
             "laminas": laminas, "produtos": produtos}

@@ -2019,11 +2019,58 @@ def instagram_especialista_carrossel():
         especialista_ig.salvar_config({"teste_carrossel": {"data": f"{agora:%Y-%m-%d}", "hora": agora.hour}})
         flash("🧪 Carrossel de teste pedido: a Especialista publica no feed na próxima rodada do robô "
               "(em até 10 minutos; montar e conferir as fotos leva alguns minutos). Conta como o post do dia.")
+    elif request.form.get("estilo") in ("classico", "revista"):
+        estilo = request.form["estilo"]
+        especialista_ig.salvar_config({"carrossel_estilo": estilo})
+        flash("✅ Carrossel das 19h no estilo REVISTA." if estilo == "revista"
+              else "✅ Carrossel das 19h de volta ao estilo clássico.")
     else:
         ativo = request.form.get("ativo") == "1"
         especialista_ig.salvar_config({"carrossel_ativo": ativo})
         flash("✅ Carrossel das 19h ligado." if ativo else "⏸ Carrossel das 19h desligado.")
     return redirect(url_for("instagram_robo"))
+
+
+# Previa do carrossel: monta de verdade (Shopee + Gemini), mas NAO publica.
+# Roda numa linha separada porque leva alguns minutos; as laminas ficam em
+# web/static/videos/previa-carrossel-*.jpg (pasta fora do Git).
+_PREVIA_CARROSSEL = {"rodando": False, "erro": "", "laminas": [], "legenda": "", "estilo": "", "quando": ""}
+
+
+def _montar_previa_carrossel(estilo: str) -> None:
+    import glob
+
+    import whatsapp_dados as dados
+    from web import carrossel_dia as cd
+
+    pasta = os.path.join(os.path.dirname(__file__), "static", "videos")
+    os.makedirs(pasta, exist_ok=True)
+    try:
+        feito = cd.montar(evitar=set(), estilo=estilo)
+        for antigo in glob.glob(os.path.join(pasta, "previa-carrossel-*.jpg")):
+            os.remove(antigo)
+        marca = int(time.time())
+        nomes = []
+        for n, lamina in enumerate(feito["laminas"]):
+            nome = f"previa-carrossel-{marca}-{n}.jpg"
+            lamina.save(os.path.join(pasta, nome), quality=88)
+            nomes.append(nome)
+        _PREVIA_CARROSSEL.update(erro="", laminas=nomes, legenda=feito["legenda"], estilo=estilo,
+                                 quando=f"{dados.agora_brasil():%d/%m %H:%M}")
+    except Exception as erro:  # noqa: BLE001
+        _PREVIA_CARROSSEL.update(erro=str(erro)[:300], laminas=[])
+    finally:
+        _PREVIA_CARROSSEL["rodando"] = False
+
+
+@app.route("/instagram-robo/carrossel/previa", methods=["GET", "POST"])
+def instagram_carrossel_previa():
+    if request.method == "POST" and not _PREVIA_CARROSSEL["rodando"]:
+        estilo = "revista" if request.form.get("estilo") != "classico" else "classico"
+        _PREVIA_CARROSSEL.update(rodando=True, erro="", laminas=[], legenda="")
+        threading.Thread(target=_montar_previa_carrossel, args=(estilo,), daemon=True).start()
+        return redirect(url_for("instagram_carrossel_previa"))
+    return render_template("carrossel_previa.html", previa=_PREVIA_CARROSSEL)
 
 
 @app.route("/instagram-robo/especialista/teste", methods=["POST"])
