@@ -50,6 +50,17 @@ Exemplos de CTA (adapte um, curto e direto):
 """.strip()
 
 
+
+def _avisar_402(resposta) -> None:
+    """HTTP 402 = credito pre-pago do Gemini acabou: avisa no celular (alerta_celular.py)."""
+    if getattr(resposta, "status_code", 0) == 402:
+        try:
+            import alerta_celular
+
+            alerta_celular.gemini_sem_credito()
+        except Exception:  # noqa: BLE001
+            pass
+
 def _montar_prompt(
     plataforma,
     produto,
@@ -161,6 +172,8 @@ def gerar_campanha(
     except requests.RequestException as erro:
         # So o tipo do erro: a mensagem completa traz a URL com a chave.
         raise RuntimeError(f"Erro de conexao com o Gemini ({type(erro).__name__}).")
+
+    _avisar_402(resposta)
 
     if resposta.status_code == 429:
         raise RuntimeError(
@@ -320,6 +333,8 @@ def gerar_roteiro_video(
             # So o tipo do erro: a mensagem completa traz a URL com a chave.
             raise RuntimeError(f"Erro de conexao com o Gemini ({type(erro).__name__}).")
 
+        _avisar_402(resposta)
+
         if resposta.status_code == 429:
             raise RuntimeError(
                 "Limite gratuito do Gemini atingido no momento. "
@@ -415,6 +430,7 @@ def encurtar_nomes(nomes):
         if resposta.status_code not in (500, 503):
             break
         _time.sleep(5 * (tentativa + 1))
+    _avisar_402(resposta)
     if resposta.status_code != 200:
         print(f"  Aviso: Gemini recusou (HTTP {resposta.status_code}); usando os nomes originais.")
         return nomes

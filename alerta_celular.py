@@ -68,3 +68,21 @@ def liberar(chave: str) -> None:
         dados._cmd(["DEL", f"alerta:enviado:{chave}"])
     except RuntimeError:
         pass
+
+
+def gemini_sem_credito() -> None:
+    """Chamado quando o Gemini responde HTTP 402 (credito pre-pago acabou).
+    Avisa no maximo 1 vez a cada 12 horas."""
+    avisar("Gemini sem crédito",
+           "O saldo pré-pago do Gemini acabou: carrossel, conferência de fotos e nomes curtos "
+           "param até comprar créditos. Toque para abrir o faturamento do AI Studio.",
+           chave="gemini_402", horas=12, link="https://aistudio.google.com/billing")
+
+
+def conferir_resposta_gemini(resposta) -> None:
+    """Use logo depois de cada chamada ao Gemini: se for 402, avisa no celular."""
+    try:
+        if getattr(resposta, "status_code", 0) == 402:
+            gemini_sem_credito()
+    except Exception:  # noqa: BLE001 - o aviso nunca atrapalha quem chamou
+        pass

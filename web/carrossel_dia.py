@@ -178,6 +178,12 @@ def _gemini(partes: list, esquema: dict, temperatura: float = 0.2):
                 print(f"  Carrossel: {modelo} sem resposta ({type(erro).__name__}).")
                 time.sleep(5)
                 continue
+            if resp.status_code == 402:
+                import alerta_celular
+
+                alerta_celular.conferir_resposta_gemini(resp)
+                print("  Carrossel: Gemini sem credito (HTTP 402).")
+                return None
             if resp.status_code in (429, 500, 503):
                 time.sleep(8 * (tentativa + 1))
                 continue
