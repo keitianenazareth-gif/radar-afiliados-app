@@ -114,9 +114,11 @@ def escolher_ofertas(quantidade: int = QUANTIDADE, evitar: set | None = None, te
     candidatos.sort(key=lambda p: numero(p.get("priceDiscountRate")) * 2
                     + min(numero(p.get("sales")), 20000) / 400, reverse=True)
 
-    escolhidos, tipos = [], set()
+    # Separa algumas a mais e deixa o Gemini barrar foto com texto do vendedor ("Kit 2", selo, medidas),
+    # a mesma conferencia do carrossel (pedido da Keiti em 13/12). Sem Gemini, segue sem conferir.
+    reserva, tipos = [], set()
     for p in candidatos:
-        if len(escolhidos) >= quantidade:
+        if len(reserva) >= quantidade * 3 + 1:
             break
         tipo = dados.tipo_do_produto(p.get("productName", ""))
         if tipo in tipos:
@@ -128,8 +130,27 @@ def escolher_ofertas(quantidade: int = QUANTIDADE, evitar: set | None = None, te
         if fundo_branco(foto):
             continue
         tipos.add(tipo)
-        escolhidos.append((p, foto))
-    return escolhidos
+        reserva.append((p, foto))
+    return _conferir_fotos(reserva)[:quantidade]
+
+
+def _conferir_fotos(itens: list) -> list:
+    if not itens:
+        return itens
+    try:
+        from web import carrossel_dia as cd
+
+        cd.iniciar_prazo()
+        aprovadas = cd.fotos_aprovadas("achadinhos para casa e dia a dia", itens)
+    except Exception as erro:  # noqa: BLE001 - a conferencia nunca derruba o story
+        print(f"  Stories: conferencia de fotos falhou ({type(erro).__name__}); seguindo sem conferir.")
+        return itens
+    if aprovadas is None:
+        print("  Stories: Gemini nao conferiu as fotos agora; seguindo sem conferir.")
+        return itens
+    boas = [item for item, ok in zip(itens, aprovadas) if ok]
+    print(f"  Stories: {len(boas)} de {len(itens)} fotos aprovadas pelo Gemini.")
+    return boas
 
 
 # ---------------------------------------------------------------- arte
