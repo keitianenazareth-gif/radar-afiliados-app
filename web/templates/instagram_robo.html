@@ -61,7 +61,8 @@
                     Publica sozinha {{ especialista.total_stories }} stories de achadinho por dia, das
                     {{ especialista.primeiro }} às {{ especialista.ultimo }} (Mercado Livre da fila quando tiver
                     oferta boa, senão Shopee), com "responde QUERO" e o robô mandando o link no Direct.
-                    Tudo vai para o Diário do Escritório.
+                    Tudo vai para o Diário do Escritório. Estilo dos stories:
+                    <strong>{{ 'revista' if especialista.stories_estilo == 'revista' else 'clássico' }}</strong>.
                 </p>
                 <p class="linhas-info" style="margin:4px 0 0">
                     🖼️ Carrossel no feed às {{ especialista.carrossel_hora }}h:
@@ -102,6 +103,15 @@
                     <input type="hidden" name="ativo" value="{{ '0' if especialista.carrossel_ativo else '1' }}">
                     <button type="submit" class="botao botao-secundario">
                         {{ '⏸ DESLIGAR CARROSSEL' if especialista.carrossel_ativo else '▶ LIGAR CARROSSEL' }}
+                    </button>
+                </form>
+                <a class="botao botao-secundario" style="margin-top:8px" href="{{ url_for('instagram_stories_previa') }}">
+                    👀 PRÉVIA DOS STORIES (não publica)</a>
+                <form action="{{ url_for('instagram_especialista_carrossel') }}" method="post" class="inline"
+                      style="margin-top:8px">
+                    <input type="hidden" name="estilo_stories" value="{{ 'classico' if especialista.stories_estilo == 'revista' else 'revista' }}">
+                    <button type="submit" class="botao botao-secundario">
+                        {{ '↩ STORIES NO ESTILO CLÁSSICO' if especialista.stories_estilo == 'revista' else '📰 STORIES NO ESTILO REVISTA' }}
                     </button>
                 </form>
                 <a class="botao botao-secundario" style="margin-top:8px" href="{{ url_for('instagram_carrossel_previa') }}">

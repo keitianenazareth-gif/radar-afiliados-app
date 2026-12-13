@@ -53,7 +53,9 @@ def ler_config() -> dict:
               # carrossel do feed (arte aprovada pela Keiti em 02/12/2026)
               "carrossel_ativo": True, "carrossel_hora": HORA_CARROSSEL_PADRAO,
               # "classico" (aprovado em 02/12) ou "revista" (capa estilo revista, 13/12)
-              "carrossel_estilo": "classico"}
+              "carrossel_estilo": "classico",
+              # stories: "classico" (versao 3, aprovada) ou "revista" (creme e vinho, 13/12)
+              "stories_estilo": "classico"}
     config.update(dados._ler_json(CHAVE_CONFIG, {}) or {})
     return config
 
@@ -203,6 +205,15 @@ def ofertas_ml(evitar: set) -> list:
     return boas
 
 
+def _desenhar_story():
+    """Funcao que desenha o story, conforme o estilo escolhido em /instagram-robo."""
+    if ler_config().get("stories_estilo") == "revista":
+        from web import stories_revista
+        return stories_revista.montar_arte
+    from web import stories_dia
+    return stories_dia.montar_arte
+
+
 def _story_ml(evitar: set) -> dict | None:
     import re
 
@@ -218,7 +229,7 @@ def _story_ml(evitar: set) -> dict | None:
         nota = re.search(r"(\d)[.,](\d)", observacao)
         nome = sd.nome_da_arte(item.get("nome") or "")
         agora = dados.agora_brasil()
-        arte = sd.montar_arte(foto, nome, preco, desconto, float(f"{nota.group(1)}.{nota.group(2)}") if nota else 0,
+        arte = _desenhar_story()(foto, nome, preco, desconto, float(f"{nota.group(1)}.{nota.group(2)}") if nota else 0,
                               rw._vendas_da_observacao(observacao), f"{agora:%d/%m}", chamada=CHAMADA,
                               loja="Mercado Livre")
         return {
@@ -246,7 +257,7 @@ def _story_shopee(evitar: set) -> dict:
     p, foto = escolhidos[0]
     nome = sd.nome_da_arte(p.get("productName") or "")
     agora = dados.agora_brasil()
-    arte = sd.montar_arte(foto, nome, numero(p.get("priceMin")), numero(p.get("priceDiscountRate")),
+    arte = _desenhar_story()(foto, nome, numero(p.get("priceMin")), numero(p.get("priceDiscountRate")),
                           numero(p.get("ratingStar")), numero(p.get("sales")), f"{agora:%d/%m}",
                           chamada=CHAMADA)
     return {

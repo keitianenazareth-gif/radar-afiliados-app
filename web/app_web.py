@@ -2019,6 +2019,11 @@ def instagram_especialista_carrossel():
         especialista_ig.salvar_config({"teste_carrossel": {"data": f"{agora:%Y-%m-%d}", "hora": agora.hour}})
         flash("🧪 Carrossel de teste pedido: a Especialista publica no feed na próxima rodada do robô "
               "(em até 10 minutos; montar e conferir as fotos leva alguns minutos). Conta como o post do dia.")
+    elif request.form.get("estilo_stories") in ("classico", "revista"):
+        estilo = request.form["estilo_stories"]
+        especialista_ig.salvar_config({"stories_estilo": estilo})
+        flash("✅ Stories no estilo REVISTA a partir do próximo horário." if estilo == "revista"
+              else "✅ Stories de volta ao estilo clássico.")
     elif request.form.get("estilo") in ("classico", "revista"):
         estilo = request.form["estilo"]
         especialista_ig.salvar_config({"carrossel_estilo": estilo})
@@ -2061,6 +2066,49 @@ def _montar_previa_carrossel(estilo: str) -> None:
         _PREVIA_CARROSSEL.update(erro=str(erro)[:300], laminas=[])
     finally:
         _PREVIA_CARROSSEL["rodando"] = False
+
+
+_PREVIA_STORIES = {"rodando": False, "erro": "", "artes": [], "quando": ""}
+
+
+def _montar_previa_stories() -> None:
+    import glob
+
+    import whatsapp_dados as dados
+    from shopee import numero
+    from web import stories_dia as sd
+    from web import stories_revista as sr
+
+    pasta = os.path.join(os.path.dirname(__file__), "static", "videos")
+    os.makedirs(pasta, exist_ok=True)
+    try:
+        escolhidos = sd.escolher_ofertas(quantidade=3, evitar=set())
+        if not escolhidos:
+            raise RuntimeError("não achei oferta boa com foto de ambiente agora")
+        for antigo in glob.glob(os.path.join(pasta, "previa-story-*.jpg")):
+            os.remove(antigo)
+        agora, marca, nomes = dados.agora_brasil(), int(time.time()), []
+        for n, (p, foto) in enumerate(escolhidos):
+            arte = sr.montar_arte(foto, sd.nome_da_arte(p.get("productName") or ""), numero(p.get("priceMin")),
+                                  numero(p.get("priceDiscountRate")), numero(p.get("ratingStar")),
+                                  numero(p.get("sales")), f"{agora:%d/%m}")
+            nome = f"previa-story-{marca}-{n}.jpg"
+            arte.save(os.path.join(pasta, nome), quality=88)
+            nomes.append(nome)
+        _PREVIA_STORIES.update(erro="", artes=nomes, quando=f"{agora:%d/%m %H:%M}")
+    except Exception as erro:  # noqa: BLE001
+        _PREVIA_STORIES.update(erro=str(erro)[:300], artes=[])
+    finally:
+        _PREVIA_STORIES["rodando"] = False
+
+
+@app.route("/instagram-robo/stories/previa", methods=["GET", "POST"])
+def instagram_stories_previa():
+    if request.method == "POST" and not _PREVIA_STORIES["rodando"]:
+        _PREVIA_STORIES.update(rodando=True, erro="", artes=[])
+        threading.Thread(target=_montar_previa_stories, daemon=True).start()
+        return redirect(url_for("instagram_stories_previa"))
+    return render_template("stories_previa.html", previa=_PREVIA_STORIES)
 
 
 @app.route("/instagram-robo/carrossel/previa", methods=["GET", "POST"])

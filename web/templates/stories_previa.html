@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block titulo %}Prévia dos stories - Radar Afiliados{% endblock %}
+{% block conteudo %}
+<div class="wa-pagina">
+    <a class="voltar" href="{{ url_for('instagram_robo') }}">&lt; Robô do Instagram</a>
+    <h1>Prévia dos stories</h1>
+    <p class="subtitulo">Monta 3 stories no estilo revista com as ofertas de agora, mas <strong>não publica</strong>.</p>
+    <div class="card">
+        {% if previa.rodando %}
+        <p class="aviso aviso-amarelo">⏳ Montando… leva de 1 a 3 minutos. Esta página se atualiza sozinha.</p>
+        <meta http-equiv="refresh" content="15">
+        {% else %}
+        <form action="{{ url_for('instagram_stories_previa') }}" method="post" class="inline">
+            <button type="submit" class="botao botao-primario">📰 MONTAR 3 STORIES DE AMOSTRA</button>
+        </form>
+        {% endif %}
+        {% if previa.erro %}<p class="aviso">⚠️ Não deu para montar: {{ previa.erro }}</p>{% endif %}
+    </div>
+    {% if previa.artes %}
+    <div class="card">
+        <strong>Montados às {{ previa.quando }}</strong>
+        <div style="display:flex;gap:10px;overflow-x:auto;margin-top:10px;scroll-snap-type:x mandatory">
+            {% for nome in previa.artes %}
+            <img src="{{ url_for('static', filename='videos/' + nome) }}" alt="Story {{ loop.index }}"
+                 style="width:70%;max-width:300px;flex:none;border-radius:8px;scroll-snap-align:start">
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
