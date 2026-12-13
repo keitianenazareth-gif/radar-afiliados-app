@@ -419,6 +419,23 @@ def nome_parecido(palavras: frozenset, recentes: list) -> bool:
     return False
 
 
+# Material de salao (lash designer, manicure profissional): nao e' para a cliente final
+# do grupo. Pedido da Keiti em 13/12/2026.
+TERMOS_PROFISSIONAIS = (
+    "extensao de cilio", "extensoes de cilio", "extensao cilio", "cilios fio a fio", "cilio fio a fio",
+    "tufos", "volume russo", "volume brasileiro", "lash designer", "lash design", "cola para extensao",
+    "cola extensao", "removedor de cola", "primer para cilio", "bandeja de cilio", "cilios em forma de w",
+    "cilios w ", "cilios y ", "fios tecnologicos", "lash lifting", "brow lamination",
+    "polygel", "gel construtor", "fibra de vidro unha", "unha de fibra", "tips unha", "molde unha",
+    "cabine led", "cabine uv", "lixa eletrica", "motor de unha", "kit alongamento", "alongamento de unha",
+)
+
+
+def produto_profissional(nome: str) -> bool:
+    alvo = " ".join(normalizar(nome).replace("-", " ").split()) + " "
+    return any(t in alvo for t in TERMOS_PROFISSIONAIS)
+
+
 def tipo_do_produto(nome: str) -> str:
     """O que o produto e', para nao mandar dois iguais no dia: um grupo de
     TIPOS_IGUAIS ou a primeira palavra que importa ("sanduicheira")."""

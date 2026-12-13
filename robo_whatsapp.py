@@ -68,7 +68,10 @@ DESCONTO_MINIMO = 30   # % (o mesmo do Mercado Livre e da Amazon)
 # agendamento do Railway/GitHub nem pelo "Enviar agora" da pagina).
 # Para voltar: trocar para False, fazer commit e push.
 ROBO_PARADO = False
-PRECO_MAXIMO = 250     # R$ (era 100; em 03/12 a Keiti pediu produtos mais legais, nao so baratinhos)
+PRECO_MAXIMO = 2500    # R$ (era 100, depois 250; em 13/12 a Keiti pediu tambem produtos caros: eletronicos e eletrodomesticos)
+# Produto caro raramente tem 30% de desconto: acima deste preco, basta DESCONTO_MINIMO_CARO.
+PRECO_CARO = 150
+DESCONTO_MINIMO_CARO = 15
 # Buscas de "produto legal" (desejo, presente, tecnologia de casa): 2 sorteadas entram em toda rodada.
 PRODUTOS_LEGAIS = [
     "fone bluetooth", "caixa de som bluetooth", "smartwatch", "mini projetor", "luminaria led",
@@ -77,7 +80,15 @@ PRODUTOS_LEGAIS = [
     "escova secadora", "chapinha", "kit maquiagem", "organizador acrilico", "suporte notebook",
     "ring light", "carregador portatil", "massageador", "tapete sala", "cortina blackout",
     "jogo de panelas", "luminaria de mesa", "mala de viagem", "kit churrasco",
+    # 13/12: eletronicos, eletrodomesticos e cama mesa e banho (pedido da Keiti)
+    "air fryer", "liquidificador", "batedeira", "sanduicheira", "chaleira eletrica", "panela de pressao eletrica",
+    "cafeteira expresso", "aspirador robo", "aspirador vertical", "ventilador", "purificador de agua",
+    "forno eletrico", "micro-ondas", "ferro de passar", "tablet", "caixa de som", "headphone", "teclado e mouse",
+    "camera de seguranca", "lampada inteligente", "tomada inteligente", "echo dot", "fire tv stick",
+    "jogo de cama", "jogo de lencol", "edredom", "cobertor", "kit toalhas", "toalha de banho", "travesseiro",
+    "toalha de mesa", "jogo americano", "faqueiro", "aparelho de jantar", "jogo de copos",
 ]
+PRODUTOS_LEGAIS_POR_RODADA = 3
 COTA_ML = 10           # (era 4; a Keiti pediu ~10 em 03/12) ofertas do Mercado Livre (fila + reserva) em cada rodada; a Shopee completa
 PRECO_MINIMO = 5       # R$ (abaixo disso costuma ser so a variacao mais barata do anuncio)
 # Se o GitHub atrasar, o lote ainda sai ate esse tanto de horas depois do horario.
@@ -135,7 +146,7 @@ def whatsapp_configurado() -> list:
 # ================================================================ Shopee
 
 def _buscar_lista(sort_type: int, termo: str = "", pagina: int = 1) -> list:
-    """sortType da API de afiliados: 2 = mais vendidos, 4 = menor preco,
+    """sortType da API de afiliados: 1 = relevancia, 2 = mais vendidos, 4 = menor preco,
     5 = maior comissao (nao existe ordenacao por desconto)."""
     try:
         return _consultar_api(termo, sort_type, False, CAMPOS_EXTRAS, pagina)
@@ -171,9 +182,13 @@ def _passa_no_filtro(p: dict, palavras_bloqueadas: list) -> bool:
         return False
     if numero(p.get("sales")) < VENDAS_MINIMAS:
         return False
-    if numero(p.get("priceDiscountRate")) < DESCONTO_MINIMO:
+    preco = numero(p.get("priceMin"))
+    minimo = DESCONTO_MINIMO_CARO if preco > PRECO_CARO else DESCONTO_MINIMO
+    if numero(p.get("priceDiscountRate")) < minimo:
         return False
-    if not PRECO_MINIMO <= numero(p.get("priceMin")) <= PRECO_MAXIMO:
+    if not PRECO_MINIMO <= preco <= PRECO_MAXIMO:
+        return False
+    if dados.produto_profissional(p.get("productName", "")):
         return False
     nota = numero(p.get("ratingStar"))
     if nota and nota < NOTA_MINIMA:
@@ -233,15 +248,17 @@ def escolher_ofertas_shopee(quantidade: int, ja_usados: set, config: dict,
     # A Curadora escolhe 3 buscas em alta (vendas do Clube, datas, ML) + 2 da lista fixa.
     if not categorias:
         # 3 em alta da Curadora + 1 fixa + 2 "produtos legais" sorteados
-        categorias = curadoria.categorias_da_rodada(config.get("categorias") or [""])[:4]
-        categorias += random.sample(PRODUTOS_LEGAIS, 2)
+        categorias = curadoria.categorias_da_rodada(config.get("categorias") or [""])[:3]
+        categorias += random.sample(PRODUTOS_LEGAIS, PRODUTOS_LEGAIS_POR_RODADA)
     try:
         em_alta = set(curadoria.escolha_do_dia().get("termos") or [])
     except Exception:
         em_alta = set()
     print("Categorias desta rodada: " + ", ".join(c or "vitrine geral" for c in categorias))
 
-    buscas = {2: [], 5: [], 4: []}
+    # 13/12: "menor preco" (4) saiu e entrou "relevancia" (1): a Keiti quer produtos legais,
+    # inclusive caros e com menos comissao. Comissao (5) ficou por ultimo na mistura.
+    buscas = {2: [], 1: [], 5: []}
     pares = [(termo, sort_type) for termo in categorias for sort_type in buscas]
     for termo, sort_type in pares:
         if _prazo_buscas and time.time() >= _prazo_buscas:
@@ -279,7 +296,7 @@ def escolher_ofertas_shopee(quantidade: int, ja_usados: set, config: dict,
     except Exception as erro:
         print(f"  Espelho indisponivel ({erro}).")
         do_espelho = []
-    candidatas = [p for p in _juntar(buscas[2] + buscas[5] + buscas[4] + [do_espelho])
+    candidatas = [p for p in _juntar(buscas[2] + buscas[1] + buscas[5] + [do_espelho])
                   if _passa_no_filtro(p, bloqueadas)]
     for p in candidatas:
         p["_nota"] = curadoria.nota_da_oferta(p, list(em_alta))

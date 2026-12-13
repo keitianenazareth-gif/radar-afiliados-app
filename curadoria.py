@@ -222,7 +222,8 @@ def nota_da_oferta(p: dict, termos_em_alta: list | None = None) -> int:
 
     pontos = min(desconto, 70) / 70 * 35
     pontos += max(0.0, min(1.0, (math.log10(vendas) - 2) / 3)) * 25
-    pontos += 15 if preco <= 30 else 10 if preco <= 50 else 5 if preco <= 80 else 0
+    # 13/12: produto caro deixou de perder ponto (a Keiti quer eletronicos e eletrodomesticos tambem)
+    pontos += 13 if preco <= 30 else 10
     pontos += max(0.0, min(1.0, (estrelas - 4.5) / 0.5)) * 10 if estrelas else 5
     nome = set(dados._palavras(p.get("productName") or ""))
     if p.get("_em_alta") or any(set(dados._palavras(t)) <= nome for t in (termos_em_alta or []) if dados._palavras(t)):
