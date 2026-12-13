@@ -589,6 +589,40 @@ def escritorio_agendar():
     return jsonify({"ok": True, "item": item})
 
 
+# Artes prontas que o Claude deixa no repositorio (web/static/perfil/agendar): agenda sem
+# precisar baixar no celular e subir de novo. So aceita arquivos dessa pasta.
+PASTA_ARTES_PRONTAS = os.path.join(os.path.dirname(__file__), "static", "perfil", "agendar")
+
+
+@app.route("/escritorio/agendar-pronto", methods=["GET", "POST"])
+def escritorio_agendar_pronto():
+    import especialista_ig as esp_ig
+    from web import galeria
+
+    disponiveis = sorted(f for f in os.listdir(PASTA_ARTES_PRONTAS)
+                         if os.path.splitext(f)[1].lower() in EXTENSOES_AGENDADO) \
+        if os.path.isdir(PASTA_ARTES_PRONTAS) else []
+    resultado = ""
+    if request.method == "POST":
+        nomes = [n.strip() for n in re.split(r"[,\s]+", request.form.get("arquivos", "")) if n.strip()]
+        legenda = request.form.get("legenda", "")
+        data, hora = request.form.get("data", "").strip(), request.form.get("hora", "").strip()
+        try:
+            if any(n not in disponiveis for n in nomes):
+                raise ValueError("Algum arquivo não está na pasta de artes prontas.")
+            esp_ig.validar_agendamento(len(nomes), legenda, data, hora)
+            urls = [galeria._upload_cloudinary(os.path.join(PASTA_ARTES_PRONTAS, n), "imagem").get("secure_url", "")
+                    for n in nomes]
+            if not all(urls):
+                raise RuntimeError("O Cloudinary não devolveu o link de alguma imagem.")
+            esp_ig.agendar_carrossel(urls, legenda, data, hora)
+            resultado = f"✅ Agendado para {data[8:10]}/{data[5:7]} às {hora} ({len(urls)} imagens)."
+        except Exception as erro:  # noqa: BLE001
+            resultado = f"⚠️ Não agendei: {erro}"
+    return render_template("agendar_pronto.html", disponiveis=disponiveis, resultado=resultado,
+                           agendados=esp_ig.ler_agendados())
+
+
 @app.route("/escritorio/agendados/<item_id>/cancelar", methods=["POST"])
 def escritorio_cancelar_agendado(item_id):
     import especialista_ig as esp_ig

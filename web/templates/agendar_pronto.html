@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block titulo %}Agendar arte pronta - Radar Afiliados{% endblock %}
+{% block conteudo %}
+<div class="wa-pagina">
+    <a class="voltar" href="{{ url_for('escritorio') }}">&lt; Escritório</a>
+    <h1>Agendar carrossel com artes prontas</h1>
+    <p class="subtitulo">Artes que o Claude deixou prontas no sistema. A Especialista publica na data e hora escolhidas.</p>
+    {% if resultado %}<p class="aviso">{{ resultado }}</p>{% endif %}
+    <div class="card">
+        <form method="post">
+            <label>Arquivos, na ordem (separados por vírgula)<br>
+                <input type="text" name="arquivos" style="width:100%" aria-label="Arquivos na ordem"></label>
+            <label>Legenda<br><textarea name="legenda" rows="8" style="width:100%" aria-label="Legenda"></textarea></label>
+            <label>Data <input type="date" name="data" aria-label="Data"></label>
+            <label>Hora <input type="time" name="hora" aria-label="Hora"></label>
+            <p><button type="submit" class="botao botao-primario">AGENDAR</button></p>
+        </form>
+        <p class="linhas-info">Disponíveis: {{ disponiveis|join(', ') }}</p>
+    </div>
+    <div class="card">
+        <strong>Agendados</strong>
+        {% for a in agendados %}
+        <p class="linhas-info">{{ a.data }} {{ a.hora }} · {{ a.status }} · {{ (a.legenda or '')[:60] }}</p>
+        {% else %}<p class="linhas-info">Nenhum.</p>{% endfor %}
+    </div>
+</div>
+{% endblock %}
