@@ -118,7 +118,7 @@ def escolher_ofertas(quantidade: int = QUANTIDADE, evitar: set | None = None, te
     # a mesma conferencia do carrossel (pedido da Keiti em 13/12). Sem Gemini, segue sem conferir.
     reserva, tipos = [], set()
     for p in candidatos:
-        if len(reserva) >= quantidade * 3 + 1:
+        if len(reserva) >= quantidade * 6 + 2:
             break
         tipo = dados.tipo_do_produto(p.get("productName", ""))
         if tipo in tipos:
@@ -141,7 +141,9 @@ def _conferir_fotos(itens: list) -> list:
         from web import carrossel_dia as cd
 
         cd.iniciar_prazo()
-        aprovadas = cd.fotos_aprovadas("achadinhos para casa e dia a dia", itens)
+        # so_texto: barra so foto com texto do vendedor. Exigir "ambiente" e "combina com casa"
+        # (regra do carrossel) deixou 6 horarios sem story em 13 e 14/12.
+        aprovadas = cd.fotos_aprovadas("achadinhos", itens, so_texto=True)
     except Exception as erro:  # noqa: BLE001 - a conferencia nunca derruba o story
         print(f"  Stories: conferencia de fotos falhou ({type(erro).__name__}); seguindo sem conferir.")
         return itens

@@ -25,7 +25,7 @@ from web import stories_dia as sd
 
 W, H = 1080, 1350
 BRANCO, ESC, ROSA = (255, 255, 255), (20, 14, 10), (236, 32, 118)
-MIN_PRODUTOS, MAX_PRODUTOS = 5, 6
+MIN_PRODUTOS, MAX_PRODUTOS = 4, 6  # minimo era 5: em 12 e 13/12 o carrossel nao saiu por falta de 1 produto
 MAX_CANDIDATOS = 14   # quantas fotos o Gemini confere por tema (1 chamada so; com 10 o Gemini aprovava 4)
 PRAZO_GEMINI_S = 6 * 60   # tempo maximo de Gemini por montagem (o robo do Railway nao pode ficar preso)
 _PRAZO = {"ate": 0.0}
@@ -123,6 +123,10 @@ def ofertas_do_tema(termo: str, evitar: set) -> list:
         if len(pre) >= MAX_CANDIDATOS:
             break
         tipo = dados.tipo_do_produto(p.get("productName", ""))
+        # Grupo de tipo que e' o proprio tema ("enfeite de natal" num carrossel de "decoracao de natal",
+        # "pisca-pisca" no tema "pisca pisca"): ai o tipo nao separa nada, quem decide sao as palavras.
+        if {_sem_plural(w) for w in dados._palavras(tipo.replace("-", " "))} & do_tema:
+            tipo = ""
         # palavras principais do nome: nada de 2 sapateiras no mesmo carrossel
         principais = _principais(str(p.get("productName") or ""), termo)
         # tipo generico ("organizador") nao conta: ai quem decide sao as palavras principais
@@ -199,8 +203,9 @@ def _gemini(partes: list, esquema: dict, temperatura: float = 0.2):
     return None
 
 
-def fotos_aprovadas(termo: str, itens: list) -> list | None:
-    """Para cada (produto, foto): True se a foto serve para o carrossel. None se o Gemini falhou."""
+def fotos_aprovadas(termo: str, itens: list, so_texto: bool = False) -> list | None:
+    """Para cada (produto, foto): True se a foto serve para o carrossel. None se o Gemini falhou.
+    so_texto (stories): so barra texto do vendedor; nao exige ambiente nem que combine com um tema."""
     import base64
     import io
 
@@ -233,6 +238,9 @@ def fotos_aprovadas(termo: str, itens: list) -> list | None:
     resposta = _gemini(partes, esquema, 0.0)
     if not isinstance(resposta, list) or len(resposta) != len(itens):
         return None
+    if so_texto:
+        return [foto_serve(dict(r, ambiente=True, combina=True)) if isinstance(r, dict) else False
+                for r in resposta]
     return [foto_serve(r) for r in resposta]
 
 
