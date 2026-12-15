@@ -2139,6 +2139,41 @@ def _montar_previa_carrossel(estilo: str) -> None:
         _PREVIA_CARROSSEL["rodando"] = False
 
 
+_REEL = {"rodando": False, "erro": "", "video": "", "quando": ""}
+
+
+def _montar_reel(urls: list, manchete: str, pilula: str, pergunta: str = "") -> None:
+    import shutil
+
+    import whatsapp_dados as dados
+    from web import reel_lista
+
+    try:
+        caminho = reel_lista.montar(urls, manchete, pilula, pergunta)
+        pasta = os.path.join(os.path.dirname(__file__), "static", "videos")
+        os.makedirs(pasta, exist_ok=True)
+        nome = f"reel-{int(time.time())}.mp4"
+        shutil.move(caminho, os.path.join(pasta, nome))
+        _REEL.update(erro="", video=nome, quando=f"{dados.agora_brasil():%d/%m %H:%M}")
+    except Exception as erro:  # noqa: BLE001
+        _REEL.update(erro=str(erro)[:300], video="")
+    finally:
+        _REEL["rodando"] = False
+
+
+@app.route("/instagram-robo/reel", methods=["GET", "POST"])
+def instagram_reel():
+    """Monta um Reel de lista com as artes dos stories (nao publica)."""
+    if request.method == "POST" and not _REEL["rodando"]:
+        urls = [u.strip() for u in request.form.get("artes", "").split() if u.strip().startswith("https://")]
+        _REEL.update(rodando=True, erro="", video="")
+        threading.Thread(target=_montar_reel, daemon=True,
+                         args=(urls, request.form.get("manchete", ""), request.form.get("pilula", ""),
+                               request.form.get("pergunta", ""))).start()
+        return redirect(url_for("instagram_reel"))
+    return render_template("reel.html", reel=_REEL)
+
+
 _PREVIA_STORIES = {"rodando": False, "erro": "", "artes": [], "quando": ""}
 
 

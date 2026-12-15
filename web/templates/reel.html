@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block titulo %}Montar Reel - Radar Afiliados{% endblock %}
+{% block conteudo %}
+<div class="wa-pagina">
+    <a class="voltar" href="{{ url_for('instagram_robo') }}">&lt; Robô do Instagram</a>
+    <h1>Montar Reel de lista</h1>
+    <p class="subtitulo">Capa + as artes dos stories + "Comenta QUERO". Sem música: coloque o áudio em alta no app do Instagram.</p>
+    <div class="card">
+        {% if reel.rodando %}
+        <p class="aviso aviso-amarelo">⏳ Montando o vídeo… leva de 1 a 3 minutos. Esta página se atualiza sozinha.</p>
+        <meta http-equiv="refresh" content="15">
+        {% else %}
+        <form method="post">
+            <label>Manchete da capa<br><input type="text" name="manchete" style="width:100%" aria-label="Manchete"></label>
+            <label>Pílula (fim da frase)<br><input type="text" name="pilula" style="width:100%" aria-label="Pílula"></label>
+            <label>Pergunta do final<br><input type="text" name="pergunta" style="width:100%" aria-label="Pergunta do final"></label>
+            <label>Links das artes (um por linha, na ordem)<br>
+                <textarea name="artes" rows="6" style="width:100%" aria-label="Links das artes"></textarea></label>
+            <p><button type="submit" class="botao botao-primario">🎬 MONTAR REEL</button></p>
+        </form>
+        {% endif %}
+        {% if reel.erro %}<p class="aviso">⚠️ Não deu: {{ reel.erro }}</p>{% endif %}
+    </div>
+    {% if reel.video %}
+    <div class="card">
+        <strong>Pronto às {{ reel.quando }}</strong>
+        <video src="{{ url_for('static', filename='videos/' + reel.video) }}" controls playsinline
+               style="width:100%;max-width:320px;display:block;margin-top:10px"></video>
+        <p><a class="botao botao-primario" href="{{ url_for('static', filename='videos/' + reel.video) }}" download>⬇️ BAIXAR VÍDEO</a></p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
