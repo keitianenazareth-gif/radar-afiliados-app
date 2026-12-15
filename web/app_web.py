@@ -2171,7 +2171,13 @@ def instagram_reel():
                          args=(urls, request.form.get("manchete", ""), request.form.get("pilula", ""),
                                request.form.get("pergunta", ""))).start()
         return redirect(url_for("instagram_reel"))
-    return render_template("reel.html", reel=_REEL)
+    try:
+        import whatsapp_dados as wd
+
+        ultimo = wd._ler_json("reel:ultimo", {})
+    except Exception:  # noqa: BLE001
+        ultimo = {}
+    return render_template("reel.html", reel=_REEL, ultimo=ultimo)
 
 
 _PREVIA_STORIES = {"rodando": False, "erro": "", "artes": [], "quando": ""}

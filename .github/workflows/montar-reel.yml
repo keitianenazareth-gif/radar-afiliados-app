@@ -1,0 +1,29 @@
+name: Montar Reel
+
+# Monta o video do Reel de lista quando chega um pedido novo em pedidos/reel-*.json
+# (o Render gratuito estoura a memoria montando video). Nao publica nada.
+on:
+  push:
+    paths:
+      - "pedidos/reel-*.json"
+  workflow_dispatch:
+
+jobs:
+  montar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias
+        run: pip install pillow requests imageio-ffmpeg
+      - name: Montar e subir o video
+        env:
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+        run: python montar_reel_pedido.py

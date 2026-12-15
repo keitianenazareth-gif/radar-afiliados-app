@@ -21,6 +21,13 @@
         {% endif %}
         {% if reel.erro %}<p class="aviso">⚠️ Não deu: {{ reel.erro }}</p>{% endif %}
     </div>
+    {% if ultimo and ultimo.url %}
+    <div class="card">
+        <strong>Último Reel montado no GitHub · {{ ultimo.manchete }} · {{ ultimo.quando }}</strong>
+        <video src="{{ ultimo.url }}" controls playsinline style="width:100%;max-width:320px;display:block;margin-top:10px"></video>
+        <p><a class="botao botao-primario" href="{{ ultimo.url | replace('/upload/', '/upload/fl_attachment/') }}">⬇️ BAIXAR VÍDEO</a></p>
+    </div>
+    {% endif %}
     {% if reel.video %}
     <div class="card">
         <strong>Pronto às {{ reel.quando }}</strong>
