@@ -46,6 +46,11 @@ def _preco_atual(link: str) -> str:
             return f"Shopee {nos[0]}" if nos else "Shopee: nao achei o item (acabou?)"
         m = re.search(r"(MLB-?\d+)", final)
         if not m:
+            for item in dados._ler_json("whatsapp:fila", []) or []:
+                if item.get("link") == link:
+                    print("    na fila:", {k: v for k, v in item.items() if k != "imagem"})
+                    m = re.search(r"(MLB-?\d+)", json.dumps(item, ensure_ascii=False))
+        if not m:
             return f"ML sem id ({final[:120]})"
         from mercado_livre import _requisicao_ml
         item = _requisicao_ml(f"https://api.mercadolibre.com/items/{m.group(1).replace('-', '')}", {})
