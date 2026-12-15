@@ -4,19 +4,36 @@
 <div class="wa-pagina">
     <a class="voltar" href="{{ url_for('instagram_robo') }}">&lt; Robô do Instagram</a>
     <h1>Prévia dos stories</h1>
-    <p class="subtitulo">Monta 3 stories no estilo revista com as ofertas de agora, mas <strong>não publica</strong>.</p>
+    <p class="subtitulo">Monta stories de amostra com as ofertas de agora, mas <strong>não publica</strong>.</p>
     <div class="card">
         {% if previa.rodando %}
         <p class="aviso aviso-amarelo">⏳ Montando… leva de 1 a 3 minutos. Esta página se atualiza sozinha.</p>
         <meta http-equiv="refresh" content="15">
         {% else %}
         <form action="{{ url_for('instagram_stories_previa') }}" method="post" class="inline">
-            <button type="submit" class="botao botao-primario">📰 MONTAR 3 STORIES DE AMOSTRA</button>
+            <button type="submit" class="botao">📰 MONTAR 3 STORIES DE AMOSTRA (REVISTA)</button>
+        </form>
+        <form action="{{ url_for('instagram_stories_previa') }}" method="post" class="inline">
+            <input type="hidden" name="estilo" value="divertido">
+            <button type="submit" class="botao botao-primario">🎉 AMOSTRA DO ESTILO DIVERTIDO (+ listinha e capas)</button>
         </form>
         {% endif %}
         {% if previa.erro %}<p class="aviso">⚠️ Não deu para montar: {{ previa.erro }}</p>{% endif %}
     </div>
     {% if previa.artes %}
+    {% if previa.estilo == 'divertido' and not previa.rodando %}
+    <div class="card">
+        <p>Gostou? Liga aqui (dá para voltar quando quiser):</p>
+        <form action="{{ url_for('instagram_especialista_carrossel') }}" method="post" class="inline">
+            <input type="hidden" name="estilo_stories" value="divertido">
+            <button type="submit" class="botao botao-primario">🎉 USAR O ESTILO DIVERTIDO</button>
+        </form>
+        <form action="{{ url_for('instagram_especialista_carrossel') }}" method="post" class="inline">
+            <input type="hidden" name="estilo_stories" value="revista">
+            <button type="submit" class="botao">↩ VOLTAR AO ESTILO REVISTA</button>
+        </form>
+    </div>
+    {% endif %}
     <div class="card">
         <strong>Montados às {{ previa.quando }}</strong>
         <div style="display:flex;gap:10px;overflow-x:auto;margin-top:10px;scroll-snap-type:x mandatory">

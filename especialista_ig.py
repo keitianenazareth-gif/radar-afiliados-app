@@ -210,6 +210,9 @@ def _desenhar_story():
     if ler_config().get("stories_estilo") == "revista":
         from web import stories_revista
         return stories_revista.montar_arte
+    if ler_config().get("stories_estilo") == "divertido":
+        from web import stories_divertido
+        return stories_divertido.montar_arte
     from web import stories_dia
     return stories_dia.montar_arte
 
@@ -269,6 +272,33 @@ def _story_shopee(evitar: set) -> dict:
     }
 
 
+CHAVE_ULTIMO_TIPO = "especialista:ultimo_tipo_story"
+
+
+def _story_listinha(evitar: set) -> dict | None:
+    """Listinha: colagem 2x2 com 4 achados da Shopee (estilo divertido)."""
+    import robo_whatsapp as rw
+    from shopee import numero
+    from web import stories_dia as sd
+    from web import stories_divertido as sv
+
+    escolhidos = sd.escolher_ofertas(quantidade=4, evitar=evitar, termos=_termos_da_curadora())
+    if len(escolhidos) < 4:
+        return None
+    agora = dados.agora_brasil()
+    arte = sv.montar_listinha([foto for _, foto in escolhidos], "4 achadinhos de hoje", f"{agora:%d/%m}",
+                              [numero(p.get("priceMin")) for p, _ in escolhidos])
+    produtos = [{"titulo": str(p.get("productName") or "")[:80], "foto": str(p.get("imageUrl") or ""),
+                 "link": rw.link_afiliado_shopee(p) or str(p.get("offerLink") or "")} for p, _ in escolhidos]
+    if not all(pr["link"].startswith("https://") for pr in produtos):
+        return None
+    return {"item_id": "listinha:" + ",".join(str(p.get("itemId")) for p, _ in escolhidos),
+            "itens": [str(p.get("itemId")) for p, _ in escolhidos], "loja": "Shopee",
+            "nome": "Listinha: 4 achadinhos", "titulo": "4 achadinhos de hoje", "foto": "", "link": produtos[0]["link"],
+            "produtos": produtos, "arte": _subir_arte(arte, f"especialista-listinha-{int(time.time())}.jpg"),
+            "desconto": 0, "preco": ""}
+
+
 def montar_story(evitar: set) -> dict:
     """Escolhe a oferta (Mercado Livre da fila primeiro, senao Shopee), monta a arte e sobe
     no Cloudinary. Nao publica."""
@@ -280,13 +310,25 @@ def publicar_story_do_horario(hora: str) -> dict:
     from web.instagram_publish import publicar_story
 
     usados = _usados_recentes()
-    story = montar_story(set(usados))
+    config = ler_config()
+    story = None
+    if config.get("stories_estilo") == "divertido" and config.get("listinha", True):
+        # alterna: listinha, produto unico, listinha...
+        if dados._ler_json(CHAVE_ULTIMO_TIPO, "") != "listinha":
+            try:
+                story = _story_listinha(set(usados))
+            except Exception:  # noqa: BLE001 - sem listinha, vai o produto unico
+                story = None
+    story = story or montar_story(set(usados))
     if not story["link"].startswith("https://") or not story["arte"]:
         raise RuntimeError("faltou o link de afiliada ou a arte")
     media_id = publicar_story(story["arte"])
-    produtos = [{"titulo": story["titulo"], "foto": story["foto"] or story["arte"], "link": story["link"]}]
+    dados._gravar_json(CHAVE_ULTIMO_TIPO, "listinha" if story.get("produtos") else "produto")
+    produtos = story.get("produtos") or [{"titulo": story["titulo"], "foto": story["foto"] or story["arte"],
+                                          "link": story["link"]}]
     ri.ligar_story(media_id, f"Especialista {hora}: {story['nome']}", produtos)
-    usados[story["item_id"]] = time.time()
+    for item_id in story.get("itens") or [story["item_id"]]:
+        usados[item_id] = time.time()
     dados._gravar_json(CHAVE_USADOS, usados)
     story["media_id"] = media_id
     return story

@@ -2128,11 +2128,12 @@ def instagram_especialista_carrossel():
         especialista_ig.salvar_config({"teste_carrossel": {"data": f"{agora:%Y-%m-%d}", "hora": agora.hour}})
         flash("🧪 Carrossel de teste pedido: a Especialista publica no feed na próxima rodada do robô "
               "(em até 10 minutos; montar e conferir as fotos leva alguns minutos). Conta como o post do dia.")
-    elif request.form.get("estilo_stories") in ("classico", "revista"):
+    elif request.form.get("estilo_stories") in ("classico", "revista", "divertido"):
         estilo = request.form["estilo_stories"]
         especialista_ig.salvar_config({"stories_estilo": estilo})
-        flash("✅ Stories no estilo REVISTA a partir do próximo horário." if estilo == "revista"
-              else "✅ Stories de volta ao estilo clássico.")
+        flash({"revista": "✅ Stories no estilo REVISTA a partir do próximo horário.",
+               "divertido": "🎉 Stories no estilo DIVERTIDO (alternando com a listinha de 4) a partir do próximo horário.",
+               }.get(estilo, "✅ Stories de volta ao estilo clássico."))
     elif request.form.get("estilo") in ("classico", "revista"):
         estilo = request.form["estilo"]
         especialista_ig.salvar_config({"carrossel_estilo": estilo})
@@ -2221,7 +2222,7 @@ def instagram_reel():
 _PREVIA_STORIES = {"rodando": False, "erro": "", "artes": [], "quando": ""}
 
 
-def _montar_previa_stories() -> None:
+def _montar_previa_stories(estilo: str = "revista") -> None:
     import glob
 
     import whatsapp_dados as dados
@@ -2238,13 +2239,28 @@ def _montar_previa_stories() -> None:
         for antigo in glob.glob(os.path.join(pasta, "previa-story-*.jpg")):
             os.remove(antigo)
         agora, marca, nomes = dados.agora_brasil(), int(time.time()), []
+        from web import stories_divertido as sv
+
+        desenhar = sv.montar_arte if estilo == "divertido" else sr.montar_arte
         for n, (p, foto) in enumerate(escolhidos):
-            arte = sr.montar_arte(foto, sd.nome_da_arte(p.get("productName") or ""), numero(p.get("priceMin")),
-                                  numero(p.get("priceDiscountRate")), numero(p.get("ratingStar")),
-                                  numero(p.get("sales")), f"{agora:%d/%m}")
+            arte = desenhar(foto, sd.nome_da_arte(p.get("productName") or ""), numero(p.get("priceMin")),
+                            numero(p.get("priceDiscountRate")), numero(p.get("ratingStar")),
+                            numero(p.get("sales")), f"{agora:%d/%m}")
             nome = f"previa-story-{marca}-{n}.jpg"
             arte.save(os.path.join(pasta, nome), quality=88)
             nomes.append(nome)
+        if estilo == "divertido":
+            mais = sd.escolher_ofertas(quantidade=4, evitar={str(p.get("itemId")) for p, _ in escolhidos})
+            if len(mais) == 4:
+                arte = sv.montar_listinha([f for _, f in mais], "4 achadinhos de hoje", f"{agora:%d/%m}",
+                                          [numero(p.get("priceMin")) for p, _ in mais])
+                nome = f"previa-story-{marca}-listinha.jpg"
+                arte.save(os.path.join(pasta, nome), quality=88)
+                nomes.append(nome)
+            for i in range(3):
+                nome = f"previa-story-{marca}-capa{i}.jpg"
+                sv.montar_capa_fixada(i).save(os.path.join(pasta, nome), quality=90)
+                nomes.append(nome)
         _PREVIA_STORIES.update(erro="", artes=nomes, quando=f"{agora:%d/%m %H:%M}")
     except Exception as erro:  # noqa: BLE001
         _PREVIA_STORIES.update(erro=str(erro)[:300], artes=[])
@@ -2255,8 +2271,9 @@ def _montar_previa_stories() -> None:
 @app.route("/instagram-robo/stories/previa", methods=["GET", "POST"])
 def instagram_stories_previa():
     if request.method == "POST" and not _PREVIA_STORIES["rodando"]:
-        _PREVIA_STORIES.update(rodando=True, erro="", artes=[])
-        threading.Thread(target=_montar_previa_stories, daemon=True).start()
+        estilo = "divertido" if request.form.get("estilo") == "divertido" else "revista"
+        _PREVIA_STORIES.update(rodando=True, erro="", artes=[], estilo=estilo)
+        threading.Thread(target=_montar_previa_stories, args=(estilo,), daemon=True).start()
         return redirect(url_for("instagram_stories_previa"))
     return render_template("stories_previa.html", previa=_PREVIA_STORIES)
 
