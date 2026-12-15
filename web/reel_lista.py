@@ -64,24 +64,38 @@ def _final(pergunta: str = "") -> Image.Image:
 
 
 def montar(urls: list, manchete: str, pilula: str = "", pergunta: str = "") -> str:
-    """Baixa as artes, monta o mp4 (1080x1920, 30 fps) e devolve o caminho do arquivo."""
-    from moviepy import ImageClip, concatenate_videoclips
+    """Baixa as artes, monta o mp4 (1080x1920, 30 fps) e devolve o caminho do arquivo.
+    Usa o ffmpeg direto (concat de imagens), sem moviepy: no Render gratuito (512 MB) o
+    moviepy estourou a memoria em 14/12."""
+    import subprocess
 
-    artes = []
+    import imageio_ffmpeg
+
+    pasta = tempfile.mkdtemp(prefix="reel_")
+    quadros = []
+
+    def guardar(imagem: Image.Image, segundos: float) -> None:
+        caminho = os.path.join(pasta, f"q{len(quadros)}.jpg")
+        imagem.save(caminho, quality=90)
+        imagem.close()
+        quadros.append((caminho, segundos))
+
+    guardar(_capa(manchete, pilula), SEG_CAPA)
     for url in urls[:8]:
         foto = sd._baixar_foto(url)
-        artes.append(ImageOps.fit(foto, (W, H), Image.LANCZOS))
-    if len(artes) < 2:
+        guardar(ImageOps.fit(foto, (W, H), Image.LANCZOS), SEG_ITEM)
+        foto.close()
+    if len(quadros) < 3:
         raise ValueError("Preciso de pelo menos 2 artes.")
-    pasta = tempfile.mkdtemp(prefix="reel_")
-    quadros = [(_capa(manchete, pilula), SEG_CAPA)] + [(a, SEG_ITEM) for a in artes] + [(_final(pergunta), SEG_FINAL)]
-    clipes = []
-    for n, (imagem, segundos) in enumerate(quadros):
-        caminho = os.path.join(pasta, f"q{n}.jpg")
-        imagem.save(caminho, quality=92)
-        clipes.append(ImageClip(caminho).with_duration(segundos))
+    guardar(_final(pergunta), SEG_FINAL)
+
+    lista = os.path.join(pasta, "lista.txt")
+    with open(lista, "w", encoding="utf-8") as f:
+        for caminho, segundos in quadros:
+            f.write(f"file '{caminho}'\nduration {segundos}\n")
+        f.write(f"file '{quadros[-1][0]}'\n")  # o concat precisa repetir o ultimo
     saida = os.path.join(pasta, "reel.mp4")
-    concatenate_videoclips(clipes, method="compose").write_videofile(
-        saida, fps=30, codec="libx264", preset="veryfast", audio=False, logger=None,
-        ffmpeg_params=["-pix_fmt", "yuv420p"])
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
+                    "-i", lista, "-vf", "fps=30,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast",
+                    "-threads", "1", "-movflags", "+faststart", saida], check=True, timeout=240)
     return saida
