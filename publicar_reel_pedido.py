@@ -23,6 +23,38 @@ def _achar(busca: str, stories: dict) -> dict:
     return (achados[-1]["produtos"][0] if achados and achados[-1].get("produtos") else {})
 
 
+def _preco_atual(link: str) -> str:
+    """Preco de agora, consultado na API da loja (so para conferir; nunca derruba)."""
+    import re
+
+    import requests
+
+    try:
+        final = requests.get(link, allow_redirects=True, timeout=20,
+                             headers={"User-Agent": "Mozilla/5.0"}).url
+    except requests.RequestException as erro:
+        return f"nao abriu ({erro})"
+    try:
+        if "shopee" in final:
+            m = re.search(r"/(\d+)/(\d+)(?:\?|$)", final) or re.search(r"i\.(\d+)\.(\d+)", final)
+            if not m:
+                return f"sem id ({final[:80]})"
+            from shopee import _chamar_graphql
+            q = ("{productOfferV2(itemId:%s,limit:1){nodes{productName priceMin priceMax "
+                 "priceDiscountRate sales}}}" % m.group(2))
+            nos = _chamar_graphql(q)["productOfferV2"]["nodes"]
+            return f"Shopee {nos[0]}" if nos else "Shopee: nao achei o item (acabou?)"
+        m = re.search(r"(MLB-?\d+)", final)
+        if not m:
+            return f"ML sem id ({final[:120]})"
+        from mercado_livre import _requisicao_ml
+        item = _requisicao_ml(f"https://api.mercadolibre.com/items/{m.group(1).replace('-', '')}", {})
+        return (f"ML preco={item.get('price')} original={item.get('original_price')} "
+                f"status={item.get('status')} estoque={item.get('available_quantity')}")
+    except Exception as erro:  # noqa: BLE001
+        return f"erro ao consultar: {erro}"
+
+
 def main() -> int:
     pedidos = sorted(glob.glob("pedidos/publicar-*.json"))
     if not pedidos:
@@ -35,6 +67,8 @@ def main() -> int:
     for p in pedido["produtos"]:
         achado = p.get("link") and p or _achar(p["busca"], stories)
         print(f"[{p.get('busca')}] -> {achado.get('titulo')} | {achado.get('link')}")
+        if achado.get("link"):
+            print(f"    preco agora: {_preco_atual(achado['link'])}")
         if achado.get("link", "").startswith("https://"):
             produtos.append({"titulo": achado.get("titulo", "")[:80], "foto": achado.get("foto", ""),
                              "link": achado["link"]})
