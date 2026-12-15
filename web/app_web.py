@@ -1454,7 +1454,7 @@ def whatsapp_chip_reconectar():
     """Gera o codigo de 8 digitos (e o QR code) para parear o chip de novo."""
     import robo_whatsapp
 
-    numero = re.sub(r"\D", "", request.form.get("numero", ""))
+    numero = "" if request.form.get("so_qr") else re.sub(r"\D", "", request.form.get("numero", ""))
     if numero and not numero.startswith("55"):
         numero = "55" + numero
     try:
