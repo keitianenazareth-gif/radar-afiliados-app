@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block titulo %}Videomaker da Shopee - Radar Afiliados{% endblock %}
+{% block conteudo %}
+<div class="wa-pagina">
+    <a class="voltar" href="{{ url_for('escritorio') }}">&lt; Escritório</a>
+    <h1>Videomaker da Shopee</h1>
+    <p class="subtitulo">Para postar no app da Shopee: baixe o vídeo, marque o produto com o nome exato
+        e cole a legenda. Escolha a música na biblioteca da Shopee.</p>
+
+    {% set ns = namespace(tem=false) %}
+    {% for v in videos if v.status != 'descartado' %}
+    {% set ns.tem = true %}
+    <div class="card" style="{{ 'opacity:.55' if v.status == 'postado' }}">
+        <p style="margin:0 0 6px"><strong>{{ v.dia }} · {{ v.tipo_nome }}</strong>
+            {% if v.status == 'postado' %} · ✅ postado{% endif %}</p>
+        <video src="{{ v.url }}" controls playsinline preload="metadata"
+               style="width:100%;max-width:260px;display:block;margin:6px 0"></video>
+        <p><a class="botao botao-primario" href="{{ v.url | replace('/upload/', '/upload/fl_attachment/') }}">⬇️ BAIXAR VÍDEO</a></p>
+        <label>Produto para marcar (nome exato)<br>
+            <textarea rows="2" style="width:100%" readonly aria-label="Nome do produto" onclick="this.select()">{{ v.produto }}</textarea></label>
+        <label>Legenda pronta<br>
+            <textarea rows="3" style="width:100%" readonly aria-label="Legenda" onclick="this.select()">{{ v.legenda }}</textarea></label>
+        <p class="linhas-info" style="margin:4px 0">Toque no texto para selecionar e copiar.</p>
+        <form method="post" class="linha" style="margin-top:8px">
+            <input type="hidden" name="id" value="{{ v.id }}">
+            {% if v.status == 'novo' %}
+            <button type="submit" name="acao" value="postei" class="botao">✅ JÁ POSTEI</button>
+            <button type="submit" name="acao" value="descartar" class="botao">🗑️ NÃO GOSTEI</button>
+            {% else %}
+            <button type="submit" name="acao" value="voltar" class="botao">↩️ VOLTAR PARA A LISTA</button>
+            {% endif %}
+        </form>
+    </div>
+    {% endfor %}
+    {% if not ns.tem %}
+    <div class="card"><p>Ainda não tem vídeo. A primeira leva está sendo feita no GitHub.</p></div>
+    {% endif %}
+</div>
+{% endblock %}

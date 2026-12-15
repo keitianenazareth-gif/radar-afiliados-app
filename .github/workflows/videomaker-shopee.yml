@@ -1,0 +1,35 @@
+name: Videomaker da Shopee
+
+# Faz a leva de 5 videos para o Shopee Video (nao publica: a Keiti posta pelo app).
+# Primeira leva para aprovacao: so roda por pedido. Depois de aprovado, ligar o horario.
+on:
+  push:
+    paths:
+      - "pedidos/videomaker-*.json"
+  workflow_dispatch:
+
+jobs:
+  videos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias
+        run: pip install -r web/requirements.txt
+      - name: Fazer os videos do dia
+        env:
+          SHOPEE_APP_ID: ${{ secrets.SHOPEE_APP_ID }}
+          SHOPEE_SECRET: ${{ secrets.SHOPEE_SECRET }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+          KAIROGEN_REFRESH_TOKEN: ${{ secrets.KAIROGEN_REFRESH_TOKEN }}
+          VIDEO_KEN_BURNS: "1"
+          TTS_SO_EDGE: "1"
+        run: python videomaker_shopee.py

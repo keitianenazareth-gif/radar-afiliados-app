@@ -494,9 +494,24 @@ def _status_escritorio():
         "link": url_for("instagram_robo"), "decisoes": decisoes_hoje("criador"),
     })
 
-    vagas = [
-        ("convites", "Convites", "Traz gente para o grupo", "Vai convidar quem já falou com o Clube e contar quem entra."),
-    ]
+    try:
+        videos = wd._ler_json("videomaker:videos", []) or []
+    except Exception:  # noqa: BLE001
+        videos = []
+    hoje = f"{wd.agora_brasil():%d/%m}"
+    de_hoje = [v for v in videos if v.get("dia") == hoje]
+    novos = [v for v in videos if v.get("status") == "novo"]
+    agentes.append({
+        "id": "videomaker", "nome": "Videomaker", "cargo": "Vídeos para o Shopee Vídeo",
+        "estado": "trabalhando" if de_hoje else ("alerta" if novos else "dormindo"),
+        "fala": f"{len(de_hoje)} vídeo(s) hoje" if de_hoje else (f"{len(novos)} vídeo(s) esperando você" if novos
+                                                                 else "Esperando a primeira leva"),
+        "linhas": [f"Vídeos para você postar no app da Shopee: {len(novos)}",
+                   "5 por dia: fotos + texto, com narração e com a Maya."],
+        "link": url_for("videomaker"), "decisoes": decisoes_hoje("videomaker"),
+    })
+
+    vagas = []
     for ident, nome, cargo, texto in vagas:
         agentes.append({
             "id": ident, "nome": nome, "cargo": cargo, "estado": "vaga", "fala": "Vaga aberta",
@@ -517,6 +532,23 @@ def _status_escritorio():
 @app.route("/escritorio")
 def escritorio():
     return render_template("escritorio.html", dados=_status_escritorio())
+
+
+@app.route("/escritorio/videomaker", methods=["GET", "POST"])
+def videomaker():
+    """Videos do Videomaker da Shopee: baixar, copiar o nome do produto e a legenda."""
+    import whatsapp_dados as wd
+
+    videos = wd._ler_json("videomaker:videos", []) or []
+    if request.method == "POST":
+        ident, acao = request.form.get("id", ""), request.form.get("acao", "")
+        novo = {"postei": "postado", "descartar": "descartado", "voltar": "novo"}.get(acao)
+        for v in videos:
+            if v.get("id") == ident and novo:
+                v["status"] = novo
+        wd._gravar_json("videomaker:videos", videos)
+        return redirect(url_for("videomaker"))
+    return render_template("videomaker.html", videos=list(reversed(videos)))
 
 
 @app.route("/api/escritorio")

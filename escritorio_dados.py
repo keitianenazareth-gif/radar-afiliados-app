@@ -32,6 +32,7 @@ AGENTES = {
     "criador": "Especialista",
     "curadora": "Curadora",
     "convites": "Convites",
+    "videomaker": "Videomaker",
 }
 
 

@@ -123,6 +123,8 @@ def sintetizar(texto, caminho_saida):
         raise RuntimeError("Narracao vazia.")
 
     erros = []
+    if os.environ.get("TTS_SO_EDGE") == "1":  # gratis (Videomaker da Shopee)
+        return _tts_edge(texto, caminho_saida), "edge-tts"
     try:
         return _tts_gemini(texto, caminho_saida), "gemini"
     except Exception as erro:  # noqa: BLE001 - queremos o fallback

@@ -479,8 +479,10 @@ def _montar_video_personagem_animada(produto, roteiro, nome_id, personagem_url):
 
 def montar_video(
     produto, roteiro, modo_ia=None, prompt_video=None, personagem_url=None,
-    animar_personagem=False,
+    animar_personagem=False, sem_narracao=False, sem_marca=False, dur_sem_narracao=12.0,
 ):
+    """sem_narracao: so fotos + texto, com a duracao dur_sem_narracao (Shopee Video:
+    a musica a Keiti escolhe no app). sem_marca: sem @clube.doquero (a Shopee nao aceita @)."""
     os.makedirs(PASTA_SAIDA, exist_ok=True)
 
     cenas = roteiro.get("cenas") or []
@@ -501,8 +503,11 @@ def montar_video(
     caminho_mp4 = os.path.join(PASTA_SAIDA, f"{nome_id}.mp4")
 
     # 1) narracao
-    caminho_audio, motor_tts = sintetizar(roteiro["narracao"], caminho_audio_base + ".wav")
-    narracao = AudioFileClip(caminho_audio)
+    if sem_narracao:
+        caminho_audio, motor_tts, narracao = "", "sem narracao", None
+    else:
+        caminho_audio, motor_tts = sintetizar(roteiro["narracao"], caminho_audio_base + ".wav")
+        narracao = AudioFileClip(caminho_audio)
 
     # 2) imagem + fundo
     img_produto = _baixar_imagem(produto)
@@ -530,7 +535,11 @@ def montar_video(
     preco = _texto_preco(produto) if MOSTRAR_PRECO else ""
 
     # 3) cenas -> clipes
-    duracoes = _duracoes(cenas, narracao.duration)
+    if narracao is None:
+        pesos = [max(0.1, float(c.get("segundos", 4))) for c in cenas]
+        duracoes = [dur_sem_narracao * p / sum(pesos) for p in pesos]
+    else:
+        duracoes = _duracoes(cenas, narracao.duration)
     clipes = []
     for i, (cena, dur) in enumerate(zip(cenas, duracoes)):
         frame = _frame_cena(
@@ -549,11 +558,13 @@ def montar_video(
 
     # 4) audio: narracao comeca em ~0.3s; video nao passa de DUR_MAX
     video = video.with_duration(min(video.duration, DUR_MAX))
-    narracao = narracao.with_start(0.3)
-    video = video.with_audio(narracao)
+    if narracao is not None:
+        narracao = narracao.with_start(0.3)
+        video = video.with_audio(narracao)
 
     # 5) exporta
-    video = _com_marca(video)
+    if not sem_marca:
+        video = _com_marca(video)
     video.write_videofile(
         caminho_mp4,
         fps=FPS,
@@ -567,10 +578,11 @@ def montar_video(
     for c in clipes:
         c.close()
     video.close()
-    narracao.close()
-    try:
-        os.remove(caminho_audio)
-    except OSError:
-        pass
+    if narracao is not None:
+        narracao.close()
+        try:
+            os.remove(caminho_audio)
+        except OSError:
+            pass
 
     return caminho_mp4, motor_tts

@@ -247,6 +247,7 @@ def gerar_roteiro_video(
     comissao="",
     vendas="",
     link="",
+    regras_extra="",
 ):
     """Pede ao Gemini um roteiro ENXUTO e ESTRUTURADO (JSON) para montar
     um video curto de 15-30s:
@@ -304,6 +305,8 @@ def gerar_roteiro_video(
         "'segundos' entre 3 e 6. A soma dos segundos deve ficar entre "
         "15 e 30."
     )
+    if regras_extra:
+        prompt += "\n\nRegras desta plataforma (valem mais que as de cima):\n" + regras_extra
 
     corpo = {
         "contents": [{"parts": [{"text": prompt}]}],
