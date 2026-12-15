@@ -23,7 +23,7 @@ def _achar(busca: str, stories: dict) -> dict:
     return (achados[-1]["produtos"][0] if achados and achados[-1].get("produtos") else {})
 
 
-def _preco_atual(link: str) -> str:
+def _preco_atual(link: str, titulo: str = "") -> str:
     """Preco de agora, consultado na API da loja (so para conferir; nunca derruba)."""
     import re
 
@@ -51,7 +51,14 @@ def _preco_atual(link: str) -> str:
                     print("    na fila:", {k: v for k, v in item.items() if k != "imagem"})
                     m = re.search(r"(MLB-?\d+)", json.dumps(item, ensure_ascii=False))
         if not m:
-            return f"ML sem id ({final[:120]})"
+            from mercado_livre import _buscar_bruto
+            try:
+                achados = _buscar_bruto(titulo, 5)
+            except Exception as erro:  # noqa: BLE001
+                return f"ML sem id; busca falhou ({erro})"
+            return "ML busca pelo nome: " + " || ".join(
+                f"{a['titulo'][:60]} R${a['preco']} (antes {a['preco'] and round(a['preco'] / (1 - a['desconto'] / 100), 2) if a['desconto'] else '-'})"
+                for a in achados)
         from mercado_livre import _requisicao_ml
         item = _requisicao_ml(f"https://api.mercadolibre.com/items/{m.group(1).replace('-', '')}", {})
         return (f"ML preco={item.get('price')} original={item.get('original_price')} "
@@ -73,7 +80,7 @@ def main() -> int:
         achado = p.get("link") and p or _achar(p["busca"], stories)
         print(f"[{p.get('busca')}] -> {achado.get('titulo')} | {achado.get('link')}")
         if achado.get("link"):
-            print(f"    preco agora: {_preco_atual(achado['link'])}")
+            print(f"    preco agora: {_preco_atual(achado['link'], achado.get('titulo', ''))}")
         if achado.get("link", "").startswith("https://"):
             produtos.append({"titulo": achado.get("titulo", "")[:80], "foto": achado.get("foto", ""),
                              "link": achado["link"]})
