@@ -656,6 +656,20 @@ def rodar() -> dict:
             print(f"Instagram: nao gravei o resumo ({erro}).")
 
 
+def sinal_de_novidade() -> str:
+    """Retrato barato (2 chamadas) do que mudou: comentarios dos 5 posts mais novos e a
+    conversa mais recente do Direct. Se o retrato mudar, vale rodar o robo inteiro."""
+    posts = _ler_meta(f"{ig.INSTAGRAM_USER_ID}/media", {"fields": "id,comments_count", "limit": 5})
+    partes = [f"{p.get('id')}:{p.get('comments_count')}" for p in posts.get("data", [])]
+    try:
+        conversas = _ler_meta(f"{ig.INSTAGRAM_USER_ID}/conversations",
+                              {"platform": "instagram", "fields": "id,updated_time", "limit": 1})
+        partes += [f"{c.get('id')}@{c.get('updated_time')}" for c in conversas.get("data", [])]
+    except ig.InstagramPublishError:
+        pass  # sem permissao do Direct: fica so com os comentarios
+    return "|".join(partes)
+
+
 def rodar_agora(tentativas: int = 4, espera_s: int = 20) -> dict:
     """Chamado pelo aviso da Meta (webhook) no site: roda ja. Se o Railway estiver
     rodando naquele momento (trava ocupada), espera um pouco e tenta de novo."""

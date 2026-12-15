@@ -1067,6 +1067,13 @@ if __name__ == "__main__":
                 vigiar_chip()
             except Exception as erro:  # noqa: BLE001 - nunca derruba o robo
                 print(f"Vigia do chip: {type(erro).__name__}: {erro}")
+            # O Render gratuito dorme depois de 15 min sem visita, e o aviso da Meta (comentario
+            # QUERO) acordando o site demora ~1 min. Esta visita a cada 10 min o mantem acordado
+            # para a resposta sair na hora (pedido da Keiti em 14/12).
+            try:
+                requests.get("https://radar-afiliados-web.onrender.com/healthz", timeout=60)
+            except requests.RequestException as erro:
+                print(f"Site: nao respondeu ao /healthz ({type(erro).__name__}).")
             try:
                 from web import instagram_token
 

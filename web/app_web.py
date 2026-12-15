@@ -2024,6 +2024,43 @@ def instagram_webhook():
 
 _WEBHOOK = {"trava": threading.Lock(), "de_novo": False}
 
+# VIGIA RAPIDO (14/12): a Meta so manda webhook para app "publicado", e o nosso ainda esta em
+# desenvolvimento. Enquanto isso, o site olha a cada VIGIA_RAPIDO_S se chegou comentario ou
+# Direct novo (2 chamadas leves) e, se chegou, roda o robo na hora. O Railway continua
+# conferindo a cada 10 min e visitando o /healthz para o Render gratuito nao dormir.
+VIGIA_RAPIDO_S = 60
+_VIGIA_RAPIDO = {"iniciado": False, "retrato": None, "ultima": "", "erro": ""}
+
+
+def _vigia_rapido_loop():
+    from web import instagram_token
+
+    time.sleep(20)
+    while True:
+        try:
+            import robo_instagram as ri
+
+            instagram_token.usar_token_atual()
+            retrato = ri.sinal_de_novidade()
+            if _VIGIA_RAPIDO["retrato"] is not None and retrato != _VIGIA_RAPIDO["retrato"]:
+                print(f"Vigia rapido: novidade no Instagram -> {ri.rodar_agora(tentativas=2, espera_s=15)}")
+            _VIGIA_RAPIDO.update(retrato=retrato, erro="",
+                                 ultima=time.strftime("%d/%m %H:%M", time.localtime(time.time() - 3 * 3600)))
+        except Exception as erro:  # noqa: BLE001 - o vigia nunca derruba o site
+            _VIGIA_RAPIDO["erro"] = f"{type(erro).__name__}: {str(erro)[:150]}"
+            print(f"Vigia rapido: {_VIGIA_RAPIDO['erro']}")
+        time.sleep(VIGIA_RAPIDO_S)
+
+
+def _iniciar_vigia_rapido():
+    if _VIGIA_RAPIDO["iniciado"] or os.environ.get("VIGIA_RAPIDO") == "0" or not os.environ.get("RENDER"):
+        return
+    _VIGIA_RAPIDO["iniciado"] = True
+    threading.Thread(target=_vigia_rapido_loop, daemon=True).start()
+
+
+_iniciar_vigia_rapido()
+
 
 def _webhook_trabalhar():
     from web import instagram_token
