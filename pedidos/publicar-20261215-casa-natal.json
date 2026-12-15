@@ -1,7 +1,20 @@
 {
-  "modo": "conferir", "rodada": 5,
+  "modo": "publicar",
   "nome": "Reel: Parece caro, mas não é · casa para o Natal",
   "video": "https://res.cloudinary.com/yo3a2mfw/video/upload/v1797329259/radar-afiliados/cozxzsr0ggdkdfqwzqit.mp4",
-  "legenda": "",
-  "produtos": [{"busca": "cortina"}, {"busca": "casti"}, {"busca": "bola"}, {"busca": "solar"}]
+  "legenda": "Parece caro, mas não é: 4 achados pra deixar a casa com clima de Natal 🎄✨\n\n1. Cortina de luz LED branco quente (Shopee) — a partir de R$ 29,88\n2. Kit 4 castiçais porta-vela de cristal (Mercado Livre) — R$ 24,90\n3. Kit 12 bolas de Natal grandes 8 cm, foscas e glitter (Mercado Livre) — R$ 49,99\n4. Cordão de luzes solar 10 m, 300 LEDs (Shopee) — a partir de R$ 42,99\n\nQual desses você usaria na sua casa? Me conta nos comentários 👇\n\n💬 Comenta QUERO que eu te mando os links no Direct.\nSegue o @clube.doquero pra não perder o garimpo da semana.\n\nPreços vistos em 15/12, podem mudar. *publicidade · links de afiliada\n\n#achadinhos #clubedoquerotudo #natal #decoracaodenatal",
+  "produtos": [
+    {
+      "busca": "cortina"
+    },
+    {
+      "busca": "casti"
+    },
+    {
+      "busca": "bola"
+    },
+    {
+      "busca": "solar"
+    }
+  ]
 }
