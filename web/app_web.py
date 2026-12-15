@@ -2056,6 +2056,12 @@ def _iniciar_vigia_rapido():
     if _VIGIA_RAPIDO["iniciado"] or os.environ.get("VIGIA_RAPIDO") == "0" or not os.environ.get("RENDER"):
         return
     _VIGIA_RAPIDO["iniciado"] = True
+    # Importa tudo aqui, na linha principal, ANTES de abrir a thread: importar o mesmo modulo
+    # em duas threads ao mesmo tempo travava o site ("partially initialized module whatsapp_dados").
+    import robo_instagram  # noqa: F401
+    import whatsapp_dados  # noqa: F401
+    from web import instagram_token  # noqa: F401
+
     threading.Thread(target=_vigia_rapido_loop, daemon=True).start()
 
 
