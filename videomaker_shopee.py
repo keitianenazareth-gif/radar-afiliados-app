@@ -29,13 +29,13 @@ import time
 
 import whatsapp_dados as dados
 from campanhas_ia import gerar_roteiro_video
-from robo_automatico import _buscar_itens_shopee
 from web import galeria
 from web.kairogen_media import PERSONAGENS
 from web.video_campanha import montar_video
 
 CHAVE_VIDEOS = "videomaker:videos"
 CHAVE_USADOS = "videomaker:usados"
+CHAVE_HOJE = "videomaker:hoje"
 MAX_VIDEOS_GUARDADOS = 60
 TIPOS_DA_LEVA = ["texto", "narracao", "texto", "narracao", "maya"]
 NOMES_DOS_TIPOS = {
@@ -81,20 +81,68 @@ def _legenda(produto: dict, roteiro: dict) -> str:
     return f"{texto[:120]} #achadinhosshopee #shopee #achadinhos".strip()
 
 
+CATEGORIAS = [
+    "utensilios cozinha", "organizador casa", "decoracao casa", "eletronicos", "fone bluetooth",
+    "iluminacao led", "banheiro", "cama mesa banho", "beleza", "cuidados cabelo", "pet",
+    "papelaria", "ferramentas", "fitness", "acessorios celular", "jardim", "brinquedos", "natal",
+]
+
+
+def _marca(nome: str) -> str:
+    """Primeiras 2 palavras 'de verdade' do nome (para nao repetir a mesma marca/produto)."""
+    palavras = [w for w in re.findall(r"[a-zà-ú0-9]+", nome.lower())
+                if w not in {"kit", "de", "com", "para", "e", "o", "a", "1", "2", "3", "4", "unidades", "pcs"}]
+    return " ".join(palavras[:2])
+
+
+def _parecido(nome: str, outros: list) -> bool:
+    """Divide 2+ palavras fortes (5+ letras) com um produto ja escolhido hoje (ex.: 2 oleos Elseve)."""
+    fortes = {w for w in re.findall(r"[a-zà-ú]{5,}", nome.lower())}
+    return any(len(fortes & {w for w in re.findall(r"[a-zà-ú]{5,}", o.lower())}) >= 2 for o in outros)
+
+
 def _escolher_produtos(quantidade: int, usados: dict) -> list:
-    escolhidos, tipos = [], set()
-    for item in _buscar_itens_shopee():
-        if not item["link"] or not item["imagem"] or item["link"] in usados:
+    """Um produto por categoria, em categorias sorteadas: leva variada (casa, cozinha,
+    eletronicos, beleza...) sem repetir tipo nem marca no mesmo dia."""
+    import random
+
+    import robo_whatsapp as rw
+    from shopee import numero
+
+    bloqueadas = dados.ler_config().get("palavras_bloqueadas") or []
+    hoje = dados._ler_json(CHAVE_HOJE, {}) or {}
+    if hoje.get("dia") != f"{dados.agora_brasil():%Y-%m-%d}":
+        hoje = {"dia": f"{dados.agora_brasil():%Y-%m-%d}", "tipos": [], "marcas": [], "categorias": [], "nomes": []}
+    hoje.setdefault("nomes", [])
+    categorias = [c for c in CATEGORIAS if c not in hoje["categorias"]] or list(CATEGORIAS)
+    random.shuffle(categorias)
+    escolhidos = []
+    for categoria in categorias:
+        try:
+            lista = rw._buscar_lista(2, categoria)
+        except Exception as erro:  # noqa: BLE001 - categoria que falha: tenta a proxima
+            print(f"  busca '{categoria}' falhou: {str(erro)[:80]}")
             continue
-        if dados.produto_profissional(item["nome"]):
-            continue
-        tipo = dados.tipo_do_produto(item["nome"])
-        if tipo and tipo in tipos:
-            continue
-        tipos.add(tipo)
-        escolhidos.append(item)
+        for p in lista:
+            nome = str(p.get("productName") or "")
+            link = str(p.get("offerLink") or "")
+            tipo, marca = dados.tipo_do_produto(nome), _marca(nome)
+            if (not link or not p.get("imageUrl") or link in usados or dados.produto_profissional(nome)
+                    or not rw._passa_no_filtro(p, bloqueadas) or (tipo and tipo in hoje["tipos"])
+                    or marca in hoje["marcas"] or _parecido(nome, hoje["nomes"])):
+                continue
+            hoje["tipos"].append(tipo)
+            hoje["marcas"].append(marca)
+            hoje["categorias"].append(categoria)
+            hoje["nomes"].append(nome)
+            escolhidos.append({"plataforma": "Shopee", "nome": nome, "preco": numero(p.get("priceMin")),
+                               "vendas": int(numero(p.get("sales"))), "link": link,
+                               "imagem": str(p.get("imageUrl") or ""), "categoria": categoria})
+            print(f"  [{categoria}] {nome[:70]}")
+            break
         if len(escolhidos) == quantidade:
             break
+    dados._gravar_json(CHAVE_HOJE, hoje)
     return escolhidos
 
 
@@ -115,12 +163,19 @@ def rodar() -> int:
         print(f"[{tipo}] {produto['nome']}")
         try:
             roteiro = _roteiro_limpo(produto)
-            caminho, motor = montar_video(
-                produto, roteiro, sem_marca=True,
-                sem_narracao=(tipo == "texto"),
-                modo_ia="personagem" if tipo == "maya" else None,
-                personagem_url=PERSONAGENS["maya"] if tipo == "maya" else None,
-            )
+            try:
+                caminho, motor = montar_video(
+                    produto, roteiro, sem_marca=True,
+                    sem_narracao=(tipo == "texto"),
+                    modo_ia="personagem" if tipo == "maya" else None,
+                    personagem_url=PERSONAGENS["maya"] if tipo == "maya" else None,
+                )
+            except Exception as erro:  # noqa: BLE001
+                if tipo != "maya":
+                    raise
+                print(f"  Maya falhou ({str(erro)[:100]}); fazendo com narracao no lugar.")
+                tipo = "narracao"
+                caminho, motor = montar_video(produto, roteiro, sem_marca=True)
             url = galeria._upload_cloudinary(caminho, "video").get("secure_url", "")
             if not url:
                 raise RuntimeError("o Cloudinary nao devolveu o link")

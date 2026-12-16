@@ -1,8 +1,11 @@
 name: Videomaker da Shopee
 
 # Faz a leva de 5 videos para o Shopee Video (nao publica: a Keiti posta pelo app).
-# Primeira leva para aprovacao: so roda por pedido. Depois de aprovado, ligar o horario.
+# 10 por dia (aprovado pela Keiti em 16/12): 2 levas de 5, ~8h e ~14h (horario de Brasilia).
 on:
+  schedule:
+    - cron: "37 10 * * *"
+    - cron: "37 16 * * *"
   push:
     paths:
       - "pedidos/videomaker-*.json"
