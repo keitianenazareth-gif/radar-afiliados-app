@@ -234,9 +234,10 @@ def montar_arte(foto: Image.Image, nome: str, preco: float, desconto: float,
         tam -= 4
     _texto(t, (W // 2, 330), nome, _fonte(TEXTO, tam))
     _seta(t, (W // 2 - 60, 395), (W // 2 + 40, 760))
-    d = ImageDraw.Draw(t)
-    d.rounded_rectangle((770, 1140, 1020, 1230), 45, fill=ROSA)
-    d.text((895, 1185), f"-{int(desconto)}% OFF", font=_fonte(FORTE, 40), fill=BRANCO, anchor="mm")
+    if desconto:  # sem desconto, sem a pilula (nao escrever "-0% OFF")
+        d = ImageDraw.Draw(t)
+        d.rounded_rectangle((770, 1140, 1020, 1230), 45, fill=ROSA)
+        d.text((895, 1185), f"-{int(desconto)}% OFF", font=_fonte(FORTE, 40), fill=BRANCO, anchor="mm")
     _rodape(t, data, chamada, loja, nota, vendas, preco)
     return t
 
