@@ -9,6 +9,7 @@ aguenta montar video), sobe no Cloudinary e guarda o link no Upstash
 O pedido pode trazer:
   - "artes": links de artes prontas (ex.: as dos stories do dia); ou
   - "buscas": [{"termo": "tapete diatomita", "nome": "tapete que seca na hora"}, ...]
+    ("termo" tambem pode ser uma lista: tenta um por um ate achar produto bom)
     Para cada busca, pega na API de afiliados da Shopee o produto mais vendido
     com nota boa, faz a arte no estilo dos stories (preco de HOJE, nota, vendidos,
     "preco visto em DD/MM") e usa no video. Os produtos escolhidos (nome, preco,
@@ -55,8 +56,13 @@ def _artes_das_buscas(buscas: list) -> tuple[list, list]:
     pasta = tempfile.mkdtemp(prefix="artes_reel_")
     urls, produtos, usados = [], [], set()
     for n, busca in enumerate(buscas, start=1):
-        termo, nome = busca.get("termo", ""), busca.get("nome", "")
-        p = _escolher_produto(termo, usados)
+        termos, nome = busca.get("termo", ""), busca.get("nome", "")
+        termos = termos if isinstance(termos, list) else [termos]
+        p, termo = None, termos[0]
+        for termo in termos:  # tenta os termos em ordem ate achar um produto bom
+            p = _escolher_produto(termo, usados)
+            if p:
+                break
         if not p:
             print(f"  {n}. '{termo}': nenhum produto com nota >= {NOTA_MINIMA_REEL} e "
                   f"{VENDAS_MINIMAS_REEL}+ vendas. Pulando.")
